@@ -467,10 +467,8 @@ const LiveStats: React.FC<LiveStatsProps> = ({
   const matchData = propMatchData ?? null;
 
   // ── Sorted teams ──────────────────────────────
-  // 'liveUntilDead': ranked by THIS match's live placePoints (kills
-  // tiebreak) while a team is still alive; once eliminated, ranked by
-  // cumulative event standings instead, so its row locks into its true
-  // tournament position rather than continuing to shift in-match.
+  // 'liveUntilDead': previous total points + this match's kills, for every team
+  // (alive or out), re-sorted on each kill; no placement points during the game.
   const sortedTeams: SortedTeam[] = useSortedTeams(matchData, propOverallData, 'liveUntilDead');
   // ── Layout constants ──────────────────────────
   const { baseRowHeight, baseHealthBar, scaleY } = useMemo(() => {

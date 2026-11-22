@@ -375,8 +375,18 @@ function deriveTeamsFromMaps(
       // without it a Rondo recall (isAllDead → false) would drop totalPoints
       // by thisMatchFinalContribution and the row would fly down the
       // standings and back. Locked stays locked — frozen at the first wipe.
-      const totalPoints =
-        priorBaseline + ((isEliminationLocked || isAllDead) ? thisMatchFinalContribution : 0);
+      //
+      // Live standings (liveUntilDead / overall) no longer do that: previous
+      // total + THIS match's kills, for every team, alive or out — no
+      // placement points and no jump at elimination while the game runs (the
+      // operator's rule, 2026-11-22). A wiped team keeps the kills it had
+      // (the dead snapshot's count if the feed drops its players; the higher
+      // of the two after a Rondo recall), so its total never goes back down.
+      // 'live' (this match's own standings) keeps the rule above.
+      const matchKills = Math.max(totalKills, deadEntry ? deadEntry.totalKills ?? 0 : 0);
+      const totalPoints = sortBy === 'live'
+        ? priorBaseline + ((isEliminationLocked || isAllDead) ? thisMatchFinalContribution : 0)
+        : priorBaseline + matchKills;
 
       // A colour of its own per team, from its slot (the same rule as the
       // desktop feed, graphics/bindings/local.ts teamColor), so a Designer
@@ -386,21 +396,14 @@ function deriveTeamsFromMaps(
       return { ...team, totalKills, aliveCount, isAllDead, isEliminationLocked, hasOutsideBlueCircle, hasFiring, teamRank, totalPoints, color };
     });
 
-    if (sortBy === 'liveUntilDead') {
-      // Always ranked by totalPoints, kills tiebreak. totalPoints only
-      // folds this match's points in once deadTeamList confirms the team
-      // dead, so a still-alive team ranks on its prior cumulative total
-      // and a team's position locks into its actual tournament standing
-      // the moment it's out, instead of moving with in-match placePoints
-      // churn while still fighting.
+    if (sortBy === 'liveUntilDead' || sortBy === 'overall') {
+      // Ranked by totalPoints (previous total + this match's kills), so a
+      // team moves up the moment its kills put it past another; this
+      // match's kills break a tie.
       return withDerived.sort((a, b) => {
         const diff = b.totalPoints - a.totalPoints;
         return diff !== 0 ? diff : b.totalKills - a.totalKills;
       });
-    }
-
-    if (sortBy === 'overall') {
-      return withDerived.sort((a, b) => b.totalPoints - a.totalPoints);
     }
 
     return withDerived.sort((a, b) =>

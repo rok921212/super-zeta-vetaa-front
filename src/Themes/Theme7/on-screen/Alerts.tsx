@@ -65,9 +65,9 @@ const Alerts: React.FC<AlertsProps> = ({ tournament, round, match, matchData, de
     timeoutRef.current = setTimeout(() => {
       setShowAlert(false);
       setCurrentAlert(null);
-      isShowingRef.current = false;
       timeoutRef.current = null;
-      processQueue();
+      // Let the card's 0.25 s exit finish before the next one comes in.
+      timeoutRef.current = setTimeout(() => { timeoutRef.current = null; isShowingRef.current = false; processQueue(); }, 350);
     }, ALERT_DISPLAY_MS);
   }, []);
 

@@ -22,9 +22,8 @@ import { TeamLogoSvg } from '../../shared/components/TeamLogo';
 // should ignore overallData, breaking ties by kills — used to live here
 // across six separate socket handlers. That derivation now lives once in
 // useSortedTeams (shared across every theme's Alerts/LiveStats/battlebar),
-// called below with mode 'liveUntilDead': ranked by this match's live
-// points while a team is still alive, by cumulative totalPoints once
-// eliminated — tie-broken by totalKills either way.
+// called below with mode 'liveUntilDead': previous total + this match's
+// kills for every team — tie-broken by this match's kills.
 
 // ─────────────────────────────────────────────
 // Interfaces
@@ -340,11 +339,8 @@ const TeamRow = ({ team, index, round, rowHeight, recallEvents }: TeamRowProps) 
 // isAllDead/hasOutsideBlueCircle, and sorting).
 // ─────────────────────────────────────────────
 const LiveStats: React.FC<LiveStatsProps> = ({ tournament, round, match, matchData, overallData }) => {
-  // 'liveUntilDead' sortBy: while a team is still alive, ranked by THIS
-  // match's live placePoints (kills tiebreak); the moment it's eliminated,
-  // ranked by the real cumulative event standings instead, so its row
-  // locks into its true tournament position rather than continuing to
-  // shift with in-match placePoints churn.
+  // 'liveUntilDead': previous total points + this match's kills, for every team
+  // (alive or out), re-sorted on each kill; no placement points during the game.
   const sortedTeams: SortedTeam[] = useSortedTeams(matchData, overallData, 'liveUntilDead');
   // Shared per-player recall detection — isRondoMap-gated internally.
   const recallEvents = useRecallEvents(matchData, match);

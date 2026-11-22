@@ -54,10 +54,8 @@ const LiveStats: React.FC<LiveStatsProps> = ({ tournament, round, match, matchDa
   // PublicThemeRenderer's 'bulkUpdate' merge.
   const localMatchData = matchData || null;
 
-  // 'liveUntilDead' sortBy: while a team is still alive, ranked by THIS
-  // match's live placePoints (kills tiebreak); once eliminated, ranked by
-  // cumulative event standings instead — its row locks into its true
-  // tournament position rather than continuing to shift in-match.
+  // 'liveUntilDead': previous total points + this match's kills, for every team
+  // (alive or out), re-sorted on each kill; no placement points during the game.
   const sortedTeams: SortedTeam[] = useSortedTeams(localMatchData, overallData, 'liveUntilDead');
   // Shared per-player recall detection — isRondoMap-gated internally.
   const recallEvents = useRecallEvents(matchData, match);

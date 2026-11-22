@@ -129,7 +129,7 @@ const Dom: React.FC<DomProps> = React.memo(({ tournament, match, matchData }) =>
   );
 
   // Shared milestone detection — resets its trackers on match switch.
-  const milestone = useKillMilestones(matchData, match, { damageThreshold: 500 });
+  const milestone = useKillMilestones(matchData, match, { cardMs: DISPLAY_MS + EXIT_ANIM_MS, damageThreshold: 500 });
 
   useEffect(() => {
     if (!milestone) return;

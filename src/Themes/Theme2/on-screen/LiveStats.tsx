@@ -1126,7 +1126,8 @@ const LiveStats: React.FC<LiveStatsProps> = ({
   const secondary = tournament.secondaryColor || '#111318';
   const themeGrad = `linear-gradient(120deg, ${primary} 0%, ${secondary} 100%)`;
 
-  // 'liveUntilDead': live placePoints while alive, locked to event standings once out.
+  // 'liveUntilDead': previous total points + this match's kills, for every team
+  // (alive or out), re-sorted on each kill; no placement points during the game.
   const sortedTeams: SortedTeam[] = useSortedTeams(matchData, propOverallData, 'liveUntilDead');
 
   // Whole-pixel row heights (no scaleY → no blurry text).

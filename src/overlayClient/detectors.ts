@@ -67,7 +67,9 @@ const ALL_MILESTONE_TYPES: MilestoneType[] = [
 ];
 
 export interface MilestoneDetector {
-  /** Returns the ONE milestone this change produced (highest priority), or null. */
+  /** Every milestone this change produced, in priority order (at most one per player). */
+  processAll(matchData: AnyMatchData): MilestoneFound[];
+  /** The first (highest priority) of processAll, or null. */
   process(matchData: AnyMatchData): MilestoneFound | null;
   /** True when process() just crossed into a different matchData._id (trackers were reset). */
   readonly lastCallResetMatch: boolean;
@@ -95,6 +97,9 @@ export function createMilestoneDetector(options?: MilestoneOptions, initialMatch
   const detector: MilestoneDetector = {
     get lastCallResetMatch() { return resetMatch; },
     process(md) {
+      return detector.processAll(md)[0] ?? null;
+    },
+    processAll(md) {
       resetMatch = false;
       const newId = md._id?.toString() ?? null;
       if (newId !== matchId) {
@@ -128,17 +133,38 @@ export function createMilestoneDetector(options?: MilestoneOptions, initialMatch
           )
           .sort((x: any, y: any) => String(x._id).localeCompare(String(y._id)))
       );
-      if (sig === prevSig) return null;
+      if (sig === prevSig) return [];
       prevSig = sig;
 
-      let found: MilestoneFound | null = null;
+      // Every milestone this change produced, in priority order: first blood,
+      // streaks (highest threshold per player), grenade, vehicle, damage,
+      // airdrop, distance. At most ONE per player per change (its highest),
+      // so a player whose 3rd kill was a grenade gets one card, not two.
+      // It used to stop at the first hit and record every counter, so a
+      // second player's DOMINATION in the same update was lost for good.
+      const found: MilestoneFound[] = [];
+      const taken = new Set<string>();
+      const add = (type: MilestoneType, team: any, p: any, value: number) => {
+        const who = String(p.playerName ?? p._id ?? '');
+        if (taken.has(who)) return false;
+        taken.add(who);
+        found.push({ type, player: p, teamId: String(team.teamId ?? team._id ?? ''), teamTag: team.teamTag, teamLogo: team.teamLogo, teamFlag: team.teamFlag, value });
+        return true;
+      };
+      // Most recent first, as before (last team / last player in the list).
+      const eachPlayer = (fn: (team: any, p: any) => void) => {
+        for (let ti = md.teams.length - 1; ti >= 0; ti--) {
+          const team = md.teams[ti];
+          for (let pi = team.players.length - 1; pi >= 0; pi--) fn(team, team.players[pi]);
+        }
+      };
 
-      // First blood (latched)
-      if (!found && enabled.has('firstBlood') && !firstBloodDone) {
+      // First blood (latched): the first player of the match on 1 kill.
+      if (enabled.has('firstBlood') && !firstBloodDone) {
         outer: for (const team of md.teams) {
           for (const p of team.players) {
             if ((p.killNum || 0) === 1 && (prevKills[p.playerName] || 0) === 0) {
-              found = { type: 'firstBlood', player: p, teamId: String(team.teamId ?? team._id ?? ''), teamTag: team.teamTag, teamLogo: team.teamLogo, teamFlag: team.teamFlag, value: 1 };
+              add('firstBlood', team, p, 1);
               firstBloodDone = true;
               break outer;
             }
@@ -146,78 +172,52 @@ export function createMilestoneDetector(options?: MilestoneOptions, initialMatch
         }
       }
 
-      // Kill streaks — most recent first, highest threshold wins
-      if (!found) {
-        outer2: for (let ti = md.teams.length - 1; ti >= 0; ti--) {
-          const team = md.teams[ti];
-          for (let pi = team.players.length - 1; pi >= 0; pi--) {
-            const p = team.players[pi];
-            const cur = p.killNum || 0;
-            const prev = prevKills[p.playerName] || 0;
-            if (cur <= prev) continue;
-            let type: MilestoneType | null = null;
-            if (cur >= 8 && prev < 8 && enabled.has('streak8')) type = 'streak8';
-            else if (cur >= 5 && prev < 5 && enabled.has('streak5')) type = 'streak5';
-            else if (cur >= 3 && prev < 3 && enabled.has('streak3')) type = 'streak3';
-            if (type) {
-              found = { type, player: p, teamId: String(team.teamId ?? team._id ?? ''), teamTag: team.teamTag, teamLogo: team.teamLogo, teamFlag: team.teamFlag, value: cur };
-              break outer2;
-            }
-          }
-        }
-      }
+      // Kill streaks — highest threshold crossed wins, per player.
+      eachPlayer((team, p) => {
+        const cur = p.killNum || 0;
+        const prev = prevKills[p.playerName] || 0;
+        if (cur <= prev) return;
+        let type: MilestoneType | null = null;
+        if (cur >= 8 && prev < 8 && enabled.has('streak8')) type = 'streak8';
+        else if (cur >= 5 && prev < 5 && enabled.has('streak5')) type = 'streak5';
+        else if (cur >= 3 && prev < 3 && enabled.has('streak3')) type = 'streak3';
+        if (type) add(type, team, p, cur);
+      });
 
       const incMilestone = (type: MilestoneType, field: string, tracker: Record<string, number>) => {
-        if (found || !enabled.has(type)) return;
-        for (let ti = md.teams.length - 1; ti >= 0; ti--) {
-          const team = md.teams[ti];
-          for (let pi = team.players.length - 1; pi >= 0; pi--) {
-            const p = team.players[pi];
-            const cur = p[field] || 0;
-            if (cur > (tracker[p.playerName] || 0)) {
-              found = { type, player: p, teamId: String(team.teamId ?? team._id ?? ''), teamTag: team.teamTag, teamLogo: team.teamLogo, teamFlag: team.teamFlag, value: cur };
-              return;
-            }
-          }
-        }
+        if (!enabled.has(type)) return;
+        eachPlayer((team, p) => {
+          const cur = p[field] || 0;
+          if (cur > (tracker[p.playerName] || 0)) add(type, team, p, cur);
+        });
       };
       incMilestone('grenadeKill', 'killNumByGrenade', prevGrenade);
       incMilestone('vehicleKill', 'killNumInVehicle', prevVehicle);
 
       // Damage threshold — latched per player
-      if (!found && enabled.has('damage')) {
-        outer5: for (let ti = md.teams.length - 1; ti >= 0; ti--) {
-          const team = md.teams[ti];
-          for (let pi = team.players.length - 1; pi >= 0; pi--) {
-            const p = team.players[pi];
-            const cur = p.damage || 0;
-            const prev = prevDamage[p.playerName] || 0;
-            if (cur >= damageThreshold && prev < damageThreshold && !damageDone[p.playerName]) {
-              found = { type: 'damage', player: p, teamId: String(team.teamId ?? team._id ?? ''), teamTag: team.teamTag, teamLogo: team.teamLogo, teamFlag: team.teamFlag, value: cur };
-              damageDone[p.playerName] = true;
-              break outer5;
-            }
+      if (enabled.has('damage')) {
+        eachPlayer((team, p) => {
+          const cur = p.damage || 0;
+          const prev = prevDamage[p.playerName] || 0;
+          if (cur >= damageThreshold && prev < damageThreshold && !damageDone[p.playerName]) {
+            damageDone[p.playerName] = true;
+            add('damage', team, p, cur);
           }
-        }
+        });
       }
 
       incMilestone('airdrop', 'gotAirDropNum', prevAirdrop);
 
       // Distance kill — latched per player, only when a threshold is set
-      if (!found && enabled.has('distanceKill') && distanceThreshold > 0) {
-        outer7: for (let ti = md.teams.length - 1; ti >= 0; ti--) {
-          const team = md.teams[ti];
-          for (let pi = team.players.length - 1; pi >= 0; pi--) {
-            const p = team.players[pi];
-            const cur = p.maxKillDistance || 0;
-            const prev = prevDistance[p.playerName] || 0;
-            if (cur >= distanceThreshold && prev < distanceThreshold && !distanceDone[p.playerName]) {
-              found = { type: 'distanceKill', player: p, teamId: String(team.teamId ?? team._id ?? ''), teamTag: team.teamTag, teamLogo: team.teamLogo, teamFlag: team.teamFlag, value: cur };
-              distanceDone[p.playerName] = true;
-              break outer7;
-            }
+      if (enabled.has('distanceKill') && distanceThreshold > 0) {
+        eachPlayer((team, p) => {
+          const cur = p.maxKillDistance || 0;
+          const prev = prevDistance[p.playerName] || 0;
+          if (cur >= distanceThreshold && prev < distanceThreshold && !distanceDone[p.playerName]) {
+            distanceDone[p.playerName] = true;
+            add('distanceKill', team, p, cur);
           }
-        }
+        });
       }
 
       // Update all trackers

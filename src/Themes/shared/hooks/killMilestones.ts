@@ -51,10 +51,32 @@ export interface MilestoneEvent {
   victimName?: string;
 }
 
+// ── One card at a time ──────────────────────────────────────────────────────
+// Every milestone goes into a queue and the card gets the next one only after
+// the one on screen has played out (cardMs: its in + hold + out), plus a short
+// gap. A new milestone used to replace the event at once, and every Dom card
+// cut its own animation to show it; several milestones in one update showed
+// only one of them.
+/** How long one card is on screen, in + hold + out, when a theme does not say. */
+const DEFAULT_CARD_MS = 7000;
+/** Breath between two cards. */
+const CARD_GAP_MS = 300;
+/** A milestone older than this when its turn comes is skipped (the moment has passed). */
+const MAX_WAIT_MS = 20_000;
+/** At most this many wait; past it the oldest is dropped. */
+const MAX_QUEUED = 6;
+
+export interface KillMilestoneOptions extends MilestoneOptions {
+  /** The theme card's full time on screen (in + hold + out), so the next one never cuts it. */
+  cardMs?: number;
+}
+
+type EventData = Omit<MilestoneEvent, 'nonce'>;
+
 export function useKillMilestones(
   matchData: MatchData | null | undefined,
   match: { _id?: string } | null | undefined,
-  options?: MilestoneOptions
+  options?: KillMilestoneOptions
 ): MilestoneEvent | null {
   const detectorRef = useRef<MilestoneDetector | null>(null);
   if (!detectorRef.current) {
@@ -63,15 +85,49 @@ export function useKillMilestones(
   const nonceRef = useRef(0);
   const [event, setEvent] = useState<MilestoneEvent | null>(null);
 
+  const cardMsRef = useRef(options?.cardMs ?? DEFAULT_CARD_MS);
+  cardMsRef.current = options?.cardMs ?? DEFAULT_CARD_MS;
+  const queueRef = useRef<{ ev: MilestoneEvent; at: number }[]>([]);
+  const freeAtRef = useRef(0);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const pumpRef = useRef<() => void>(() => {});
+  pumpRef.current = () => {
+    if (timerRef.current) return; // already waiting for the card on screen
+    const now = Date.now();
+    if (now < freeAtRef.current) {
+      timerRef.current = setTimeout(() => { timerRef.current = null; pumpRef.current(); }, freeAtRef.current - now);
+      return;
+    }
+    const q = queueRef.current;
+    while (q.length && now - q[0].at > MAX_WAIT_MS) q.shift();
+    const next = q.shift();
+    if (!next) return;
+    setEvent(next.ev);
+    freeAtRef.current = now + cardMsRef.current + CARD_GAP_MS;
+    if (q.length) pumpRef.current();
+  };
+
+  const enqueue = (data: EventData) => {
+    nonceRef.current += 1;
+    const q = queueRef.current;
+    q.push({ ev: { ...data, nonce: nonceRef.current } as MilestoneEvent, at: Date.now() });
+    while (q.length > MAX_QUEUED) q.shift();
+    pumpRef.current();
+  };
+
+  useEffect(() => () => { if (timerRef.current) clearTimeout(timerRef.current); }, []);
+
   useEffect(() => {
     if (!matchData) return;
     const detector = detectorRef.current!;
-    const found = detector.process(matchData as any);
-    if (detector.lastCallResetMatch) setEvent(null);
-    if (found) {
-      nonceRef.current += 1;
-      setEvent({ ...found, nonce: nonceRef.current });
+    const found = detector.processAll(matchData as any);
+    if (detector.lastCallResetMatch) {
+      // A new match: nothing of the last one is still to come.
+      queueRef.current = [];
+      setEvent(null);
     }
+    for (const f of found) enqueue(f as EventData);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [matchData]);
 
@@ -92,12 +148,9 @@ export function useKillMilestones(
           const res = await fetch(`${RELAY_ORIGIN}/local/feed/kill-info`, { cache: 'no-store' });
           if (res.ok && !stopped) {
             const steals = stealRef.current!.process(killFeedList(await res.json()), md as any);
-            // Several in one read: show the latest (the card has one slot).
-            const s = steals[steals.length - 1];
-            if (s && !stopped) {
-              nonceRef.current += 1;
-              setEvent({
-                nonce: nonceRef.current,
+            // Several in one read: each gets its card, in order.
+            for (const s of stopped ? [] : steals) {
+              enqueue({
                 type: 'killSteal',
                 player: s.player,
                 teamTag: s.teamTag,
@@ -131,9 +184,7 @@ export function useKillMilestones(
       const teams = (matchDataRef.current?.teams || []).filter((t: any) => t.players?.length);
       if (teams.length < 2) return;
       const [stealer, knocker, victim] = [teams[0], teams[1], teams[2] || teams[1]];
-      nonceRef.current += 1;
-      setEvent({
-        nonce: nonceRef.current,
+      enqueue({
         type: 'killSteal',
         player: stealer.players[0],
         teamTag: stealer.teamTag,

@@ -1136,11 +1136,9 @@ const Key = ({ swatch, label }: { swatch: React.ReactNode; label: string }) => (
 // LiveData (main)
 // ─────────────────────────────────────────────
 const LiveData: React.FC<LiveStatsProps> = ({ tournament, round, match, matchData, overallData }) => {
-  const liveSortedTeams: SortedTeam[] = useSortedTeams(matchData, overallData, 'live');
-  const sortedTeams: SortedTeam[] = useMemo(
-    () => [...liveSortedTeams].sort((a, b) => b.totalKills - a.totalKills),
-    [liveSortedTeams]
-  );
+  // Same order as every other theme's LiveStats: previous total + this
+  // match's kills (the PTS column shows exactly that number).
+  const sortedTeams: SortedTeam[] = useSortedTeams(matchData, overallData, 'liveUntilDead');
   const recallEvents = useRecallEvents(matchData, match);
 
   // ── Layout: #1 lives in the hero; whole-pixel rows for the rest ──

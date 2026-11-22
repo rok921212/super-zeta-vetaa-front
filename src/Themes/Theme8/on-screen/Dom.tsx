@@ -541,7 +541,7 @@ const Dom: React.FC<DomProps> = React.memo(({ tournament, match, matchData }) =>
 
   // Shared milestone detection (first blood, 3/5/8 streaks, grenade,
   // vehicle, 500+ damage, airdrop). Resets its trackers on match switch.
-  const milestone = useKillMilestones(matchData, match, { damageThreshold: 500 });
+  const milestone = useKillMilestones(matchData, match, { cardMs: T_CARD + WIPE_MS + DISPLAY_MS + O_DONE, damageThreshold: 500 });
 
   useEffect(() => {
     if (!milestone) return;

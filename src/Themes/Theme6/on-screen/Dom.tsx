@@ -135,6 +135,7 @@ const Dom: React.FC<DomProps> = React.memo(({ tournament, match, matchData }) =>
   // 30000 (maxKillDistance is in cm; 300m) keep this theme's thresholds.
   // Resets its trackers on match switch.
   const milestone = useKillMilestones(matchData, match, {
+    cardMs: DISPLAY_MS + EXIT_ANIM_MS + 100,
     damageThreshold: 600,
     distanceThreshold: 30000,
   });

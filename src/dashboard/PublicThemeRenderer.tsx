@@ -21,6 +21,8 @@ import TeamSlotsObserver from '../Themes/shared/components/TeamSlotsObserver.tsx
 import { useRankingReplay } from '../Themes/shared/hooks/rankingPager.ts';
 import { isOnAirView, useRelayOverlayHidden } from './overlayHidden.ts';
 import { INFO_LINK_VIEW, useOverlayInfo } from './overlayInfo.ts';
+import { useShowState } from './showState.ts';
+import InfoControlStrip from './InfoControlStrip.tsx';
 import { loadPlayerPhotos, reshufflePlayerPhotos, usePlayerPhotosVersion } from '../Themes/shared/playerPhoto.ts';
 
 
@@ -63,6 +65,10 @@ const PublicThemeRenderer: React.FC = () => {
   const urlView = searchParams.get('view') || 'Lower';
   const infoLink = urlView === INFO_LINK_VIEW;
   const overlayInfo = useOverlayInfo();
+  // While a match is played (desktop app, local relay: showState.ts) an Info
+  // link is a plain black frame: no theme mounted, no engine, no data.
+  const { showState } = useShowState();
+  const gameBlack = infoLink && !!showState?.inGame && showState.blackInfo !== false;
   const view = infoLink ? (overlayInfo.view || 'OverAllData') : urlView;
   const linkTheme = infoLink ? (overlayInfo.theme || searchParams.get('theme')) : searchParams.get('theme');
   const requestedTheme = linkTheme || 'Theme1';
@@ -130,7 +136,7 @@ const PublicThemeRenderer: React.FC = () => {
   }, []);
 
   const engineOptions = useMemo<EngineOptions | null>(() => {
-    if (!tournamentId || !roundId) return null;
+    if (!tournamentId || !roundId || gameBlack) return null;
     return {
       tournamentId,
       roundId,
@@ -149,7 +155,7 @@ const PublicThemeRenderer: React.FC = () => {
           }
         : undefined,
     };
-  }, [tournamentId, roundId, matchId, followSelected, view, theme, initialStaticCache]);
+  }, [tournamentId, roundId, matchId, followSelected, view, theme, initialStaticCache, gameBlack]);
 
   const makeTransport = useCallback(() => createAppTransport(), []);
   const { state, engine } = useOverlayEngine(engineOptions, makeTransport);
@@ -250,9 +256,13 @@ const PublicThemeRenderer: React.FC = () => {
     );
   }
 
+  const showStrip = infoLink && searchParams.get('controls') !== '0';
   return (
     <div style={{ width: '1920px', height: '1400px', top: 0, left: 0, margin: 0, padding: 0, overflow: 'hidden' }}>
-      {renderView()}
+      {gameBlack
+        ? <div style={{ position: 'absolute', top: 0, left: 0, width: 1920, height: 1080, background: '#000' }} />
+        : renderView()}
+      <InfoControlStrip enabled={showStrip} />
     </div>
   );
 };

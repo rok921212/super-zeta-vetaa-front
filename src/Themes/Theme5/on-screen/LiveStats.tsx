@@ -50,10 +50,8 @@ interface LiveStatsProps {
 const LiveStats: React.FC<LiveStatsProps> = ({ tournament, round, match, matchData, overallData }) => {
   // Matches the old behavior: matchNo 1 (first match of the round) never
   // folded in overall standings, only live in-match points/kills.
-  // 'liveUntilDead': ranked by THIS match's live placePoints (kills
-  // tiebreak) while a team is still alive; once eliminated, ranked by
-  // cumulative event standings instead, so its row locks into its true
-  // tournament position rather than continuing to shift in-match.
+  // 'liveUntilDead': previous total points + this match's kills, for every team
+  // (alive or out), re-sorted on each kill; no placement points during the game.
   // overallData is passed unconditionally now — the shared hook's
   // prior-baseline math already handles match 1 (nothing to fold in yet).
   const sortedTeams: SortedTeam[] = useSortedTeams(matchData, overallData, 'liveUntilDead');

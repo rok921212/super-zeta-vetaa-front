@@ -85,10 +85,10 @@ const Alerts: React.FC<AlertsProps> = ({ tournament, round, match, matchData, de
     if (hideTimeoutRef.current) clearTimeout(hideTimeoutRef.current);
     hideTimeoutRef.current = setTimeout(() => {
       setShowAlert(false);
-      showingRef.current = false;
       setCurrentAlert(null);
       hideTimeoutRef.current = null;
-      showNextAlert();
+      // Let the card's 0.2 s exit finish before the next one comes in.
+      hideTimeoutRef.current = setTimeout(() => { hideTimeoutRef.current = null; showingRef.current = false; showNextAlert(); }, 300);
     }, ALERT_DISPLAY_MS);
   }, []);
 

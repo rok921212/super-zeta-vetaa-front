@@ -21,6 +21,7 @@
 
 import { useSyncExternalStore } from 'react';
 import { holdRankingPageLocal } from '../Themes/shared/hooks/rankingPager.ts';
+import { getShowState, subscribeShowState } from './showState.ts';
 
 /** The `view` query value that marks an Info link. */
 export const INFO_LINK_VIEW = 'Info';
@@ -87,11 +88,30 @@ function loopOrder(r: InfoRotation, loop: number): number[] {
   return order;
 }
 
+// ── Time base ────────────────────────────────────────────────────────────
+// The rotation counts from its `stamp` (when the website set it), unless
+// something newer took over, on the local relay (showState.ts):
+//   - a result started after a game (resultStartAt): item 1 from that moment,
+//   - the result controller picked an item / paused (infoCtl).
+// The newest of the three wins.
+interface TimeBase { base: number; pausedSlot: number | null }
+function timeBase(r: InfoRotation): TimeBase {
+  let best = { at: r.stamp, base: r.stamp, pausedSlot: null as number | null };
+  const { showState, infoCtl } = getShowState();
+  const start = showState?.resultStartAt || 0;
+  if (start > best.at) best = { at: start, base: start, pausedSlot: null };
+  if (infoCtl && infoCtl.setAt > best.at) {
+    best = { at: infoCtl.setAt, base: infoCtl.anchor, pausedSlot: infoCtl.paused ? infoCtl.slot : null };
+  }
+  return { base: best.base, pausedSlot: best.pausedSlot };
+}
+
 /** The item index on screen at `now`, and when the next change is due. */
-function currentSlot(r: InfoRotation, now: number): { index: number; nextAt: number } {
+function currentSlot(r: InfoRotation, now: number): { index: number; nextAt: number; slot: number; order: number[] } {
   const n = r.items.length;
   const ms = r.intervalSec * 1000;
-  const slot = Math.max(0, Math.floor((now - r.stamp) / ms));
+  const tb = timeBase(r);
+  const slot = tb.pausedSlot ?? Math.max(0, Math.floor((now - tb.base) / ms));
   const loop = Math.floor(slot / n);
   const pos = slot % n;
   let order = loopOrder(r, loop);
@@ -100,7 +120,10 @@ function currentSlot(r: InfoRotation, now: number): { index: number; nextAt: num
     const prev = loopOrder(r, loop - 1);
     if (order[0] === prev[n - 1]) order = [order[1], order[0], ...order.slice(2)];
   }
-  return { index: order[pos], nextAt: r.stamp + (slot + 1) * ms };
+  // Before a result start that is still ahead (WWCD on screen), the first
+  // change is that start.
+  const nextAt = tb.pausedSlot !== null ? Infinity : Math.max(tb.base, tb.base + (slot + 1) * ms);
+  return { index: order[pos], nextAt, slot, order };
 }
 
 // ── Snapshot ─────────────────────────────────────────────────────────────
@@ -115,7 +138,9 @@ function recompute(): void {
     if (item !== lastItem) holdRankingPageLocal(item.view, item.page);
     lastItem = item;
     next = { view: item.view, theme: item.theme || base.theme, rotating: true };
-    if (subscribers.size > 0) timer = setTimeout(recompute, Math.max(50, nextAt - Date.now() + 20));
+    if (subscribers.size > 0 && Number.isFinite(nextAt)) {
+      timer = setTimeout(recompute, Math.min(2 ** 31 - 1, Math.max(50, nextAt - Date.now() + 20)));
+    }
   } else {
     lastItem = null;
     next = { view: base.view, theme: base.theme, rotating: false };
@@ -153,12 +178,19 @@ export function applyOverlayInfo(raw: unknown): void {
   recompute();
 }
 
+let unsubShow: (() => void) | null = null;
 function subscribe(cb: () => void) {
   subscribers.add(cb);
-  if (subscribers.size === 1) recompute(); // starts the rotation timer
+  if (subscribers.size === 1) {
+    unsubShow = subscribeShowState(recompute);
+    recompute(); // starts the rotation timer
+  }
   return () => {
     subscribers.delete(cb);
-    if (subscribers.size === 0 && timer) { clearTimeout(timer); timer = null; }
+    if (subscribers.size === 0) {
+      if (timer) { clearTimeout(timer); timer = null; }
+      unsubShow?.(); unsubShow = null;
+    }
   };
 }
 const getInfo = () => info;
@@ -166,4 +198,19 @@ const getInfo = () => info;
 /** What an Info link shows now; null fields = the account has not picked one yet. */
 export function useOverlayInfo(): OverlayInfo {
   return useSyncExternalStore(subscribe, getInfo, getInfo);
+}
+
+/** The playing rotation, for the result controller (InfoControlStrip.tsx). */
+export interface RotationNow {
+  rotation: InfoRotation;
+  /** Slot counted from the time base (loop * items + position). */
+  slot: number;
+  /** Item indexes in the order this loop plays them. */
+  order: number[];
+  paused: boolean;
+}
+export function getRotationNow(): RotationNow | null {
+  if (!rotation) return null;
+  const { slot, order } = currentSlot(rotation, Date.now());
+  return { rotation, slot, order, paused: timeBase(rotation).pausedSlot !== null };
 }

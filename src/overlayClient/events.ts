@@ -111,7 +111,7 @@ export function createEventProcessor(): EventProcessor {
       // All detectors run on every processed change (so each one's baseline
       // stays current); only EMISSION is gated on `wanted`.
       const killFound = kills.process(md);
-      const milestoneFound = milestones.process(md);
+      const milestonesFound = milestones.processAll(md);
       const recallFound = recalls.process(md, ctx.data.match?.map);
       const stateFound = playerStates.process(md);
 
@@ -145,12 +145,15 @@ export function createEventProcessor(): EventProcessor {
         for (const e of ctx.data.deadTeamList) seen.add(`${mid}:elim:${e.teamId}`);
       }
 
-      if (milestoneFound && wanted.has('milestone')) {
-        const p = milestoneFound.player;
-        const pid = String(p?.uId ?? p?._id ?? p?.playerName ?? '');
-        push(make(ctx, 'milestone', `${mid}:ms:${pid}:${milestoneFound.type}:${milestoneFound.value ?? ''}`,
-          { ...milestoneFound, label: MILESTONE_LABELS[milestoneFound.type] ?? milestoneFound.type, playerName: p?.playerName },
-          { playerId: pid, teamId: milestoneFound.teamId || undefined }));
+      // Every milestone of this change (a Designer popup queues them).
+      if (wanted.has('milestone')) {
+        for (const milestoneFound of milestonesFound) {
+          const p = milestoneFound.player;
+          const pid = String(p?.uId ?? p?._id ?? p?.playerName ?? '');
+          push(make(ctx, 'milestone', `${mid}:ms:${pid}:${milestoneFound.type}:${milestoneFound.value ?? ''}`,
+            { ...milestoneFound, label: MILESTONE_LABELS[milestoneFound.type] ?? milestoneFound.type, playerName: p?.playerName },
+            { playerId: pid, teamId: milestoneFound.teamId || undefined }));
+        }
       }
 
       if (wanted.has('recall')) {
