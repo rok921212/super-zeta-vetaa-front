@@ -332,7 +332,7 @@ interface AnimatedTeamRowProps {
   recallEvents: RecallEvent[];
 }
 
-const AnimatedTeamRow = ({
+const AnimatedTeamRowBase = ({
   team,
   index,
   overlayStyle,
@@ -836,5 +836,10 @@ const LiveStats: React.FC<LiveStatsProps> = ({ tournament, round, match, matchDa
     </RecallLeftContext.Provider>
   );
 };
+
+
+// Memoised: a live tick re-renders only the rows whose team changed
+// (useSortedTeams keeps an unchanged team's object).
+const AnimatedTeamRow = React.memo(AnimatedTeamRowBase);
 
 export default LiveStats;

@@ -87,9 +87,10 @@ const PublicThemeRenderer: React.FC = () => {
   const matchId = sync.redirected ? undefined : urlMatchId;
   const followSelected = sync.redirected
     || (searchParams.get('followSelected') || 'false').toLowerCase() === 'true';
-  const selectedScheduleMatchIds = sync.redirected
-    ? sync.scheduleMatches
-    : searchParams.get('scheduleMatches')?.split(',') || [];
+  // Same list → same array, so the views it's passed to don't re-render on every tick.
+  const scheduleParam = searchParams.get('scheduleMatches') || '';
+  const urlScheduleMatchIds = useMemo(() => (scheduleParam ? scheduleParam.split(',') : []), [scheduleParam]);
+  const selectedScheduleMatchIds = sync.redirected ? sync.scheduleMatches : urlScheduleMatchIds;
 
   // Silently fall back to Theme1 for an unknown/unbuilt theme (e.g. a stale
   // ?theme=Theme2 link) rather than rendering nothing.
@@ -158,7 +159,7 @@ const PublicThemeRenderer: React.FC = () => {
   }, [tournamentId, roundId, matchId, followSelected, view, theme, initialStaticCache, gameBlack]);
 
   const makeTransport = useCallback(() => createAppTransport(), []);
-  const { state, engine } = useOverlayEngine(engineOptions, makeTransport);
+  const { state, engine } = useOverlayEngine(engineOptions, makeTransport, {}, { dataOnly: true });
 
   // A bulk fetch landed (past the engine's generation + revision guards):
   // write the static shell through, then flip what's on screen to the

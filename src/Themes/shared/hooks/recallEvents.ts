@@ -123,6 +123,9 @@ export function useRecallsUsed(
     });
   }, [recallEvents, currentMatchId]);
 
+  // Same counts as last time → the same object, so the context consumers
+  // (every row's recall pips) don't re-render on each live tick.
+  const lastRef = useRef<RecallsUsed | null>(null);
   return useMemo<RecallsUsed>(() => {
     const used: Record<string, number> = {};
     const ownLive = live.matchId === currentMatchId ? live.used : {};
@@ -134,7 +137,12 @@ export function useRecallsUsed(
         if (n > 0) used[id] = n;
       }
     }
-    return { on: isRondo, used };
+    const prev = lastRef.current;
+    if (prev && prev.on === isRondo) {
+      const a = Object.keys(prev.used);
+      if (a.length === Object.keys(used).length && a.every((k) => prev.used[k] === used[k])) return prev;
+    }
+    return (lastRef.current = { on: isRondo, used });
   }, [isRondo, matchData, live, currentMatchId]);
 }
 

@@ -203,10 +203,38 @@ export function useSortedTeams(
   // "dead right now" state (isAllDead) is derived from player state instead.
   const deadTeamMap = useMemo(() => buildDeadTeamMap(matchData?.deadTeamList), [matchData?.deadTeamList]);
 
-  return useMemo(
-    () => deriveTeamsFromMaps(matchData, overallMap, deadTeamMap, sortBy, priorBaselineCacheRef.current),
-    [matchData, overallMap, deadTeamMap, sortBy]
-  );
+  // A live tick usually changes one or two teams, but deriving builds a new
+  // object for every team, so every memoised row re-rendered on every tick.
+  // Hand back last tick's object for a team whose fields are all unchanged.
+  const lastByTeamRef = useRef<Map<string, any>>(new Map());
+
+  return useMemo(() => {
+    const next = deriveTeamsFromMaps(matchData, overallMap, deadTeamMap, sortBy, priorBaselineCacheRef.current);
+    return reuseUnchangedTeams(next, lastByTeamRef.current);
+  }, [matchData, overallMap, deadTeamMap, sortBy]);
+}
+
+function shallowSame(a: Record<string, any>, b: Record<string, any>): boolean {
+  if (a === b) return true;
+  const ka = Object.keys(a);
+  if (ka.length !== Object.keys(b).length) return false;
+  for (const k of ka) if (a[k] !== b[k] || !(k in b)) return false;
+  return true;
+}
+
+/** Same order and values; an unchanged team keeps the previous object (and the map is refilled). */
+function reuseUnchangedTeams<T extends Record<string, any>>(next: T[], last: Map<string, T>): T[] {
+  const seen = new Map<string, T>();
+  const out = next.map((t) => {
+    const key = String(t.teamId ?? t._id ?? '');
+    const prev = key ? last.get(key) : undefined;
+    const kept = prev && shallowSame(prev, t) ? prev : t;
+    if (key) seen.set(key, kept);
+    return kept;
+  });
+  last.clear();
+  seen.forEach((v, k) => last.set(k, v));
+  return out;
 }
 
 // ── Pure, React-free core of useSortedTeams ────────────────────────────────

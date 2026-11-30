@@ -59,6 +59,15 @@ function demoThrowables(): Map<number, TeamThrowables> {
   return out;
 }
 
+function sameCounts(a: Map<number, TeamThrowables>, b: Map<number, TeamThrowables>): boolean {
+  if (a.size !== b.size) return false;
+  for (const [slot, t] of Array.from(b)) {
+    const o = a.get(slot);
+    if (!o || o.frag !== t.frag || o.smoke !== t.smoke || o.molotov !== t.molotov || o.stun !== t.stun || o.total !== t.total) return false;
+  }
+  return true;
+}
+
 /** slot -> throwables; null when there is no relay to ask. */
 export function useLocalTeamThrowables(enabled = true): Map<number, TeamThrowables> | null {
   const live = enabled && isOverlayRoute();
@@ -82,7 +91,9 @@ export function useLocalTeamThrowables(enabled = true): Map<number, TeamThrowabl
             if (!Number.isFinite(slot)) continue;
             next.set(slot, { ...countTeam(Array.isArray(t.players) ? t.players : []), ageMs: Math.max(0, now - (Number(t.updatedAt) || now)) });
           }
-          if (!stopped) setTeams(next);
+          // Same counts as before → keep the old Map, so the view doesn't re-render
+          // every 2 s for nothing (ageMs moves each poll but nothing reads it).
+          if (!stopped) setTeams((prev) => (prev && sameCounts(prev, next) ? prev : next));
         }
       } catch {
         // Relay down: keep the last data.

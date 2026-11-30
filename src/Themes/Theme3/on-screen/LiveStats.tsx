@@ -168,7 +168,7 @@ interface TeamRowProps {
   recallEvents: RecallEvent[];
 }
 
-const TeamRow = ({ team, index, round, rowHeight, recallEvents }: TeamRowProps) => {
+const TeamRowBase = ({ team, index, round, rowHeight, recallEvents }: TeamRowProps) => {
   const wasEliminatedRef = useRef(team.isAllDead);
   const overlayKeyRef = useRef(0);
   const [overlayKey, setOverlayKey] = useState(0);
@@ -604,5 +604,10 @@ const LiveStats: React.FC<LiveStatsProps> = ({ tournament, round, match, matchDa
     </svg>
   );
 };
+
+
+// Memoised: a live tick re-renders only the rows whose team changed
+// (useSortedTeams keeps an unchanged team's object).
+const TeamRow = React.memo(TeamRowBase);
 
 export default LiveStats;

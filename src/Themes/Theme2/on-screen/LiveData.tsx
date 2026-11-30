@@ -725,7 +725,7 @@ interface TeamCellsProps {
   hero?: boolean;
 }
 
-const TeamCells = ({
+const TeamCellsBase = ({
   team,
   rank,
   rowHeight,
@@ -861,7 +861,7 @@ interface AnimatedTeamRowProps {
   recallEvents: RecallEvent[];
 }
 
-const AnimatedTeamRow = ({
+const AnimatedTeamRowBase = ({
   team,
   index,
   gradientStyle,
@@ -1328,5 +1328,11 @@ const LiveData: React.FC<LiveStatsProps> = ({
     </RecallLeftContext.Provider>
   );
 };
+
+
+// Memoised: a live tick re-renders only the rows whose team changed
+// (useSortedTeams keeps an unchanged team's object).
+const TeamCells = React.memo(TeamCellsBase);
+const AnimatedTeamRow = React.memo(AnimatedTeamRowBase);
 
 export default LiveData;

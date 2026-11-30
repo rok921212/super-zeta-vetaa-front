@@ -28,7 +28,8 @@ export interface UseOverlayEngineResult {
 export function useOverlayEngine(
   options: EngineOptions | null,
   makeTransport: () => EngineTransport,
-  deps: Omit<EngineDeps, 'transport'> = {}
+  deps: Omit<EngineDeps, 'transport'> = {},
+  { dataOnly = false }: { dataOnly?: boolean } = {}
 ): UseOverlayEngineResult {
   const [engine, setEngine] = useState<OverlayEngine | null>(null);
   const [state, setState] = useState<EngineState | null>(null);
@@ -45,7 +46,10 @@ export function useOverlayEngine(
       ...deps,
       transport: makeTransportRef.current(),
     });
-    const unsub = e.subscribe(setState);
+    // dataOnly: a publish that moved only status bookkeeping (lastUpdateAt,
+    // phase, staleness…) keeps the previous state object, so a consumer that
+    // reads data + loading/error only doesn't re-render its whole tree for it.
+    const unsub = e.subscribe(dataOnly ? (next) => setState((prev) => (prev && sameData(prev, next) ? prev : next)) : setState);
     setEngine(e);
     return () => {
       unsub();
@@ -73,6 +77,12 @@ export function useOverlayEngine(
   }, [engine, o?.tournamentId, o?.roundId, o?.matchId, o?.followSelected, o?.view, (o?.tiers || []).join(), o?.tag, o?.verbose, o?.debug]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return { state, engine };
+}
+
+const DATA_KEYS = ['tournament', 'round', 'match', 'matches', 'matchData', 'deadTeamList', 'overallData', 'matchDatas'] as const;
+function sameData(a: EngineState, b: EngineState): boolean {
+  for (const k of DATA_KEYS) if ((a as any)[k] !== (b as any)[k]) return false;
+  return a.status.loading === b.status.loading && a.status.error === b.status.error;
 }
 
 /** Subscribe to one engine event type (or '*') for the life of the component. */

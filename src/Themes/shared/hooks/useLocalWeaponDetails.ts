@@ -19,13 +19,17 @@ export function useLocalWeaponDetails(enabled = true): PlayerWeaponDetailEntry[]
   useEffect(() => {
     if (!live) return undefined;
     let stopped = false;
+    let lastSig = '';
     let timer: ReturnType<typeof setTimeout> | undefined;
     const poll = async () => {
       try {
         const res = await fetch(`${RELAY_ORIGIN}/local/weapon-details`, { cache: 'no-store' });
         if (res.ok) {
           const body = await res.json();
-          if (!stopped) setEntries(Array.isArray(body?.players) ? body.players : []);
+          const players = Array.isArray(body?.players) ? body.players : [];
+          // Unchanged answer → keep the old array, so the view doesn't re-render for nothing.
+          const sig = JSON.stringify(players);
+          if (!stopped && sig !== lastSig) { lastSig = sig; setEntries(players); }
         }
       } catch {
         // Relay down: keep the last data.

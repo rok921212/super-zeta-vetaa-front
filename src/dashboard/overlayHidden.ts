@@ -10,6 +10,7 @@
 import { useEffect, useRef } from 'react';
 import SocketManager from './socketManager.tsx';
 import { ONAIR_VIEW_KEYS } from './overlayViews.ts';
+import { setHotkeyHidden } from './visibilityGate.ts';
 
 const FADE_MS = 250;
 
@@ -46,10 +47,17 @@ export function isOnAirDesign(categoryId: string | null | undefined, onairParam:
 export function useRelayOverlayHidden(onAir: boolean): void {
   const last = useRef<OverlayHiddenMsg | null>(null);
   const onAirRef = useRef(onAir);
+  const pauseTimer = useRef<number | undefined>(undefined);
   const apply = () => {
     const body = document.body;
+    const hide = shouldHide(last.current, onAirRef.current);
     body.style.transition = `opacity ${FADE_MS}ms ease`;
-    body.style.opacity = shouldHide(last.current, onAirRef.current) ? '0' : '';
+    body.style.opacity = hide ? '0' : '';
+    // Once faded out, nothing on the page can be seen: pause its animations
+    // (visibilityGate.ts). Coming back, they resume before the fade-in starts.
+    window.clearTimeout(pauseTimer.current);
+    if (hide) pauseTimer.current = window.setTimeout(() => setHotkeyHidden(true), FADE_MS + 50);
+    else setHotkeyHidden(false);
   };
 
   useEffect(() => {
@@ -61,6 +69,8 @@ export function useRelayOverlayHidden(onAir: boolean): void {
     socket.on('overlayHidden', onHidden);
     return () => {
       socket.off('overlayHidden', onHidden);
+      window.clearTimeout(pauseTimer.current);
+      setHotkeyHidden(false);
       document.body.style.transition = '';
       document.body.style.opacity = '';
     };

@@ -198,7 +198,7 @@ interface AnimatedTeamRowProps {
   transitionReady: boolean;
 }
 
-const AnimatedTeamRow = ({
+const AnimatedTeamRowBase = ({
   team,
   index,
   gradientStyle,
@@ -546,5 +546,10 @@ const LiveData: React.FC<LiveStatsProps> = ({
     </div>
   );
 };
+
+
+// Memoised: a live tick re-renders only the rows whose team changed
+// (useSortedTeams keeps an unchanged team's object).
+const AnimatedTeamRow = React.memo(AnimatedTeamRowBase);
 
 export default LiveData;

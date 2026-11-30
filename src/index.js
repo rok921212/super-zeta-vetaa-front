@@ -1,3 +1,5 @@
+// First: holds requestAnimationFrame while an OBS source is hidden (must run before framer-motion loads).
+import './dashboard/visibilityGateInstall';
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import './index.css';

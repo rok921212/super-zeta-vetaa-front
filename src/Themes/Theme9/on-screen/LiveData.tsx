@@ -630,7 +630,7 @@ interface TeamCellsProps {
   hero?: boolean;
 }
 
-const TeamCells = ({ team, rank, rowHeight, baseHealthBar, apiEnabled, hero }: TeamCellsProps) => {
+const TeamCellsBase = ({ team, rank, rowHeight, baseHealthBar, apiEnabled, hero }: TeamCellsProps) => {
   const recall = useContext(RecallLeftContext);
   const { pal } = useContext(ForestContext);
 
@@ -817,7 +817,7 @@ interface AnimatedTeamRowProps {
   recallEvents: RecallEvent[];
 }
 
-const AnimatedTeamRow = ({
+const AnimatedTeamRowBase = ({
   team,
   index,
   rankOffset,
@@ -1277,5 +1277,11 @@ const LiveData: React.FC<LiveStatsProps> = ({ tournament, round, match, matchDat
     </ForestContext.Provider>
   );
 };
+
+
+// Memoised: a live tick re-renders only the rows whose team changed
+// (useSortedTeams keeps an unchanged team's object).
+const TeamCells = React.memo(TeamCellsBase);
+const AnimatedTeamRow = React.memo(AnimatedTeamRowBase);
 
 export default LiveData;

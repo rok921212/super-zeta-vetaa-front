@@ -49,26 +49,38 @@ function sortItems(items: AirdropCrate['items']) {
 
 /** The demo session's position: which demo crate is current, and whether its panel is up. */
 function useDemoClock(on: boolean): { index: number; popping: boolean } {
-  const [t, setT] = useState(0);
+  // Wakes only when the answer changes (a crate lands / its panel closes).
+  // Both moments are whole seconds after the start, where the old 500 ms tick
+  // also landed, so the panel moves at the same instants — without
+  // re-rendering the whole panel twice a second for nothing in between.
+  const [pos, setPos] = useState({ index: 0, popping: true });
   const started = useRef(0);
   useEffect(() => {
     if (!on) return undefined;
     started.current = Date.now();
-    setT(0);
-    const timer = window.setInterval(() => setT(Date.now() - started.current), 500);
+    const cycle = DEMO_STEP_MS * AIRDROP_DEMO_CRATES.length;
+    let timer = 0;
+    const sync = () => {
+      window.clearTimeout(timer);
+      const inCycle = (Date.now() - started.current) % cycle;
+      const inStep = inCycle % DEMO_STEP_MS;
+      const index = Math.floor(inCycle / DEMO_STEP_MS);
+      const popping = inStep < DEMO_POP_MS;
+      setPos((p) => (p.index === index && p.popping === popping ? p : { index, popping }));
+      timer = window.setTimeout(sync, (popping ? DEMO_POP_MS : DEMO_STEP_MS) - inStep + 1);
+    };
+    sync();
     // The home simulator's AIRDROP button: the next demo crate lands now.
     const drop = () => {
-      const cycle = DEMO_STEP_MS * AIRDROP_DEMO_CRATES.length;
       const now = Date.now();
       const index = Math.floor(((now - started.current) % cycle) / DEMO_STEP_MS);
       started.current = now - ((index + 1) % AIRDROP_DEMO_CRATES.length) * DEMO_STEP_MS;
-      setT(now - started.current);
+      sync();
     };
     window.addEventListener(SIM_AIRDROP_EVENT, drop);
-    return () => { window.clearInterval(timer); window.removeEventListener(SIM_AIRDROP_EVENT, drop); };
+    return () => { window.clearTimeout(timer); window.removeEventListener(SIM_AIRDROP_EVENT, drop); };
   }, [on]);
-  const inCycle = t % (DEMO_STEP_MS * AIRDROP_DEMO_CRATES.length);
-  return { index: Math.floor(inCycle / DEMO_STEP_MS), popping: inCycle % DEMO_STEP_MS < DEMO_POP_MS };
+  return pos;
 }
 
 /** Remembered per browser source (each OBS source has its own storage). */
