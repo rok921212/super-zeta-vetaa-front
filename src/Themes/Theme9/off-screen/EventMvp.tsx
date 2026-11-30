@@ -114,7 +114,7 @@ interface MvpRow {
 }
 
 const DEF_PLAYER =
-  'https://res.cloudinary.com/dqckienxj/image/upload/f_auto,q_auto/v1735718663/defult_chach_apsjhc_jydubc.png';
+  '/def_char.avif';
 
 /* -------------------- Palette + type -------------------- */
 const INK = '#0B0B0E';

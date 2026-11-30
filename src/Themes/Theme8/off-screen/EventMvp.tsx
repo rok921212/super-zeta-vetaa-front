@@ -106,7 +106,7 @@ interface MvpRow {
 }
 
 const DEF_PLAYER =
-  'https://res.cloudinary.com/dqckienxj/image/upload/f_auto,q_auto/v1735718663/defult_chach_apsjhc_jydubc.png';
+  '/def_char.avif';
 
 /* ── palette + type (shared with the other theme8 overlays) ── */
 const INK = '#0B0B0E';
