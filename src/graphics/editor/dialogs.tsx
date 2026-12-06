@@ -272,7 +272,7 @@ export function PublishDialog({ doc, layoutId, layoutName, themes, onThemesChang
             {themes && choice
               ? <ThemeAssign themes={themes} layoutId={layoutId} value={choice} onChange={setChoice} disabled={phase === 'publishing'} />
               : <div className="text-[11px] text-slate-500">Loading themes…</div>}
-            <div className="mt-2 text-[10px] text-slate-500">Custom themes appear in DisplayHud after Theme1-8 (Theme9, Theme10, …).</div>
+            <div className="mt-2 text-[10px] text-slate-500">Custom themes appear in DisplayHud after the built-in Theme1-10 (Theme11, Theme12, …).</div>
           </div>
           <div className="flex justify-end gap-2">
             <Btn onClick={onClose} disabled={phase === 'publishing'}>Cancel</Btn>

@@ -25,6 +25,8 @@ export function rankingPageCount(theme: string, view: RankingView, teamCount: nu
     return per(8);
   }
   switch (theme) {
+    // 8 rows a page, the winner in the table too (Theme10/off-screen/MatchData.tsx).
+    case 'Theme10': return per(8);
     // Winner + ranks 2–4, then 9 rows a page.
     case 'Theme4': return n > 22 ? 3 : n > 13 ? 2 : 1;
     // Winner + ranks 2–7, then 9 rows a page.

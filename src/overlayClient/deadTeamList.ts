@@ -121,10 +121,23 @@ export const computeDeadTeamList = (
   const aliveAgain = trackerRef.current.aliveAgain;
 
   if (Array.isArray(teams)) {
+    // Fallback placement for a team whose wipe arrives before the game has
+    // written its rank (team.rank is 0 until then — the alert used to show
+    // "#0"): the number of teams still in the game just before this payload,
+    // the same rule the server's dead list uses. Teams wiped in the same
+    // payload share it. The game's own rank replaces it once it arrives.
+    let aliveBefore = 0;
+    for (const team of teams) {
+      const k = String(team.teamId ?? team._id ?? '');
+      if (k && !dead.has(k) && Array.isArray(team.players) && team.players.length > 0) aliveBefore++;
+    }
     for (const team of teams) {
       const teamKey = String(team.teamId ?? team._id ?? '');
       if (!teamKey) continue;
       if (dead.has(teamKey)) {
+        const gameRank = Number(team.rank);
+        const snap = dead.get(teamKey)!;
+        if (gameRank > 0 && snap.rank !== gameRank) snap.rank = gameRank;
         if (!hasLivePlayer(team)) { aliveAgain.delete(teamKey); continue; }
         const now = Date.now();
         const seen = aliveAgain.get(teamKey) ?? { count: 0, since: now };
@@ -145,7 +158,7 @@ export const computeDeadTeamList = (
           teamLogo: team.teamLogo,
           teamFlag: team.teamFlag,
           placePoints: team.placePoints,
-          rank: team.rank ?? null,
+          rank: Number(team.rank) > 0 ? Number(team.rank) : (aliveBefore > 0 ? aliveBefore : null),
           totalKills,
           deadAt: Date.now(),
         });

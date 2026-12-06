@@ -1,7 +1,16 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useRef } from 'react';
 import { motion } from 'framer-motion';
 import { isWinningPlacement } from '../../shared/hooks/officialStandings';
 import { TeamLogoSvg } from '../../shared/components/TeamLogo';
+import { useScheduleBoxSize, fitGrid, gridStyle, FloatingScheduleControls } from '../../shared/scheduleBox';
+
+// The list's natural spot on the canvas (where the offset classes on each
+// item put the first one) — a typed W×H box starts here.
+const ITEM_W = 791;
+const ITEM_H = 134;
+const ITEM_GAP = 16;
+const LIST_X = 44;
+const LIST_Y = 53;
 
 interface Tournament {
   _id: string;
@@ -54,6 +63,8 @@ interface ScheduleProps {
 interface MatchItemProps {
   match: Match;
   index: number;
+  /** Inside the W×H box grid: no offset classes, the grid places it. */
+  plain?: boolean;
   primaryColor?: string;
   secondaryColor?: string;
 }
@@ -110,19 +121,22 @@ const HighlightSchedule: React.FC<ScheduleProps> = ({ tournament, round, matches
     return uniqueMatches.sort((a, b) => (a.matchNo || a._matchNo || 0) - (b.matchNo || b._matchNo || 0));
   }, [matches, selectedScheduleMatches]);
 
+  const box = useScheduleBoxSize();
+  const canvasRef = useRef<HTMLDivElement>(null);
+
   if (!round) {
     return (
       <div className="w-[1920px] h-[1080px]  text-white flex items-center justify-center">No round selected</div>
     );
   }
 
-const MatchItem: React.FC<MatchItemProps> = ({ match, index, primaryColor, secondaryColor }) => {
+const MatchItem: React.FC<MatchItemProps> = ({ match, index, primaryColor, secondaryColor, plain }) => {
   const winningTeams = match.teams?.filter(team => isWinningPlacement(team.placePoints, (team.players?.[0] as any)?.rank)) || [];
   const hasWinner = winningTeams.length > 0;
   const total = hasWinner ? winningTeams[0].players.reduce((sum, p) => sum + (p.killNum || 0), 0) + winningTeams[0].placePoints : 0;
 
   return (
-    <div className="relative w-[791px] h-[134px] mb-4 left-[20%] transform -translate-x-1/2 -translate-y-1/2 top-[120px]">
+    <div className={plain ? "relative w-[791px] h-[134px]" : "relative w-[791px] h-[134px] mb-4 left-[20%] transform -translate-x-1/2 -translate-y-1/2 top-[120px]"}>
       {/* SVG BACKGROUND — EXACT COPY */}
       <svg
         width="791"
@@ -215,12 +229,20 @@ const MatchItem: React.FC<MatchItemProps> = ({ match, index, primaryColor, secon
 };
 
 
+  // A W×H box typed under the canvas: the list wraps into as many columns as
+  // makes the items biggest, then scales (up or down) to fill the box.
+  const fit = box && sortedMatches.length ? fitGrid(sortedMatches.length, ITEM_W, ITEM_H, ITEM_GAP, box, 'vertical') : null;
+
   return (
-    <div className="w-[2200px] h-[1080px] relative overflow-hidden ">
+    <div ref={canvasRef} className="w-[2200px] h-[1080px] relative overflow-hidden ">
+      <FloatingScheduleControls anchorRef={canvasRef} primary={tournament.primaryColor} />
       
 
   
-<div className="space-y-4">
+<div
+  className={fit ? undefined : "space-y-4"}
+  style={fit ? { position: 'absolute', left: LIST_X, top: LIST_Y, ...gridStyle(fit, ITEM_W, ITEM_H, ITEM_GAP, 'vertical'), transform: `scale(${fit.scale})`, transformOrigin: 'top left' } : undefined}
+>
   {sortedMatches.map((match, index) => (
     <motion.div
       key={match._id}
@@ -235,6 +257,7 @@ const MatchItem: React.FC<MatchItemProps> = ({ match, index, primaryColor, secon
       index={index}
       primaryColor={tournament.primaryColor}
       secondaryColor={tournament.secondaryColor}
+      plain={!!fit}
     />
     </motion.div>
   ))}

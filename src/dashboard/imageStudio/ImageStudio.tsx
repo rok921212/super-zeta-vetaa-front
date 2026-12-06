@@ -2,8 +2,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { FaTimes, FaSpinner, FaUndo, FaRedo, FaPlus, FaCheck, FaExclamationTriangle } from 'react-icons/fa';
 import {
   AI_QUALITY_LABEL, METHOD_LABEL, OUTPUT_SIZE, autoMethod, computeMask, defaultColorSettings,
-  describeBgRemovalError, isModelCached, loadImage, renderOutput,
-  type AiQuality, type BgMethod, type ColorSettings, type ImageKind, type Mask, type RGB, type WorkingImage,
+  describeBgRemovalError, isModelCached, loadImage, renderOutput, NO_ADJUST, isNoAdjust,
+  type AiQuality, type ColorAdjust, type BgMethod, type ColorSettings, type ImageKind, type Mask, type RGB, type WorkingImage,
 } from '../../utils/imagePrep';
 import MaskEditor, { type Crop, type Tool, type ViewMode } from './MaskEditor';
 import { STUDIO_STYLES } from './styles';
@@ -30,6 +30,8 @@ interface Item {
   method: BgMethod | null;
   color: ColorSettings | null;
   crop: Crop;
+  /** Hue / saturation / lightness / darkness for the finished picture. */
+  adjust: ColorAdjust;
   useOriginal: boolean;
   resultUrl: string | null;
   /** Output must be re-rendered (marks / crop changed). */
@@ -51,6 +53,14 @@ function readQuality(): AiQuality {
     return v === 'fast' || v === 'best' ? v : 'high';
   } catch { return 'high'; }
 }
+
+/** The colour sliders under the result (double-click a slider to reset it). */
+const ADJUST_SLIDERS: { key: keyof ColorAdjust; label: string; min: number; max: number; unit: string }[] = [
+  { key: 'hue', label: 'Hue', min: -180, max: 180, unit: '°' },
+  { key: 'saturation', label: 'Saturation', min: -100, max: 100, unit: '' },
+  { key: 'lightness', label: 'Lightness', min: -100, max: 100, unit: '' },
+  { key: 'darkness', label: 'Darkness', min: 0, max: 100, unit: '' },
+];
 
 const rgbCss = (c: RGB) => `rgb(${c.map(Math.round).join(',')})`;
 let idSeq = 0;
@@ -83,7 +93,7 @@ const ImageStudio: React.FC<{
       used.push(target);
       return {
         id: `img${++idSeq}`, file, target, status: 'loading' as Status, method: null, color: null,
-        crop: { top: 0, bottom: 1 }, useOriginal: false, resultUrl: null, dirty: false,
+        crop: { top: 0, bottom: 1 }, adjust: NO_ADJUST, useOriginal: false, resultUrl: null, dirty: false,
         error: null, errorDetail: null, modelProgress: 0,
       };
     });
@@ -148,6 +158,7 @@ const ImageStudio: React.FC<{
       decontaminateColor: it.method === 'color' && it.color ? it.color.color : undefined,
       cropTopRatio: it.crop.top > 0.001 ? it.crop.top : undefined,
       cropBottomRatio: it.crop.bottom < 0.999 ? it.crop.bottom : undefined,
+      adjust: it.adjust,
     });
     setResult(it.id, blob);
   }, [kindOf, setResult]);
@@ -490,6 +501,27 @@ const ImageStudio: React.FC<{
                 {!selected.useOriginal && selected.status !== 'ready' && selected.status !== 'done' && selected.status !== 'error' && (
                   <div className="ip-status"><FaSpinner className="ip-spin" />{statusText(selected)}</div>
                 )}
+              </div>
+
+              <div className="ip-pane-label" style={{ marginTop: 14 }}>Colour</div>
+              <div className="is-colorbox">
+                {ADJUST_SLIDERS.map(sl => (
+                  <label key={sl.key} className="is-slider" style={{ width: '100%' }} title="Double-click to reset">
+                    <span style={{ display: 'flex', justifyContent: 'space-between' }}>
+                      <span>{sl.label}</span>
+                      <span style={{ color: '#93959C' }}>{selected.adjust[sl.key] > 0 && sl.min < 0 ? '+' : ''}{selected.adjust[sl.key]}{sl.unit}</span>
+                    </span>
+                    <input type="range" min={sl.min} max={sl.max} step={1} value={selected.adjust[sl.key]}
+                      disabled={uploading || selected.useOriginal || selected.status === 'done'}
+                      onChange={e => patch(selected.id, it => ({ adjust: { ...it.adjust, [sl.key]: +e.target.value }, dirty: true }))}
+                      onDoubleClick={() => patch(selected.id, it => ({ adjust: { ...it.adjust, [sl.key]: 0 }, dirty: true }))} />
+                  </label>
+                ))}
+                {!isNoAdjust(selected.adjust) && (
+                  <button type="button" className="tm-btn-ghost is-small" disabled={uploading}
+                    onClick={() => patch(selected.id, { adjust: NO_ADJUST, dirty: true })}>Reset colour</button>
+                )}
+                {selected.useOriginal && <span className="ip-hint" style={{ margin: 0 }}>Colour changes don't apply to the original file.</span>}
               </div>
 
               <div className="ip-pane-label" style={{ marginTop: 14 }}>Background</div>

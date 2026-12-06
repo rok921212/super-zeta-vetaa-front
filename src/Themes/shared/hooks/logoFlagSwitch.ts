@@ -1,7 +1,7 @@
 // Team logo <-> team flag switcher, shared by every theme (TeamLogo /
 // TeamLogoSvg) and the Designer's teamLogo element.
 //
-// One global clock: the phase is derived from wall time (Date.now() / 3 s),
+// One global clock: the phase is derived from wall time (Date.now() / the SWITCH FLAGS seconds, default 5 s),
 // so every switcher on screen — and in every OBS browser source — flips at
 // the same moment. A team with no real flag never subscribes and just shows
 // its logo, exactly as before.
@@ -14,11 +14,21 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 
-export const LOGO_FLAG_PERIOD_MS = 3000;
+/** Default time the logo and the flag each stay (SWITCH FLAGS seconds on DisplayHud). */
+export const LOGO_FLAG_DEFAULT_SECONDS = 5;
+export const LOGO_FLAG_PERIOD_MS = LOGO_FLAG_DEFAULT_SECONDS * 1000;
 const FADE_MS = 350;
 
+/** 1-60 whole seconds; anything else = the default. */
+export const logoFlagSeconds = (v: unknown): number => {
+  const n = Math.round(Number(v));
+  return Number.isFinite(n) && n >= 1 && n <= 60 ? n : LOGO_FLAG_DEFAULT_SECONDS;
+};
+
 // --- global clock ----------------------------------------------------------
-const phaseNow = () => Math.floor(Date.now() / LOGO_FLAG_PERIOD_MS) % 2 === 1; // true = flag
+// The period is the account's SWITCH FLAGS seconds (applyLogoFlagSetting).
+let periodMs = LOGO_FLAG_PERIOD_MS;
+const phaseNow = () => Math.floor(Date.now() / periodMs) % 2 === 1; // true = flag
 let phase = phaseNow();
 const subscribers = new Set<() => void>();
 let timer: ReturnType<typeof setTimeout> | undefined;
@@ -30,7 +40,7 @@ function tick() {
 }
 function schedule() {
   // Re-align to the next wall-clock boundary each time so timers never drift apart.
-  timer = setTimeout(tick, LOGO_FLAG_PERIOD_MS - (Date.now() % LOGO_FLAG_PERIOD_MS) + 5);
+  timer = setTimeout(tick, periodMs - (Date.now() % periodMs) + 5);
 }
 function subscribe(cb: () => void) {
   subscribers.add(cb);
@@ -43,6 +53,15 @@ function subscribe(cb: () => void) {
 const subscribeNone = () => () => {};
 const getPhase = () => phase;
 const getOff = () => false;
+
+/** New seconds: re-align the running clock at once. */
+function setPeriod(seconds: number) {
+  const next = logoFlagSeconds(seconds) * 1000;
+  if (next === periodMs) return;
+  periodMs = next;
+  if (timer !== undefined) { clearTimeout(timer); timer = undefined; }
+  if (subscribers.size) tick();
+}
 
 // --- SWITCH FLAGS (DisplayHud) ---------------------------------------------
 // The account-wide on/off for all of the above. Off = every theme shows the
@@ -57,17 +76,19 @@ const switchSubscribers = new Set<() => void>();
 
 try {
   const stored = JSON.parse(localStorage.getItem(SWITCH_KEY) || 'null');
-  if (stored && typeof stored.on === 'boolean') { switchOn = stored.on; switchStamp = Number(stored.stamp) || 0; }
+  if (stored && typeof stored.on === 'boolean') { switchOn = stored.on; switchStamp = Number(stored.stamp) || 0; periodMs = logoFlagSeconds(stored.seconds) * 1000; }
 } catch { /* storage unavailable */ }
 
-/** Applies an `{ on, stamp }` answer or push; older than what is held is ignored. */
+/** Applies an `{ on, seconds, stamp }` answer or push; older than what is held is ignored. */
 export function applyLogoFlagSetting(raw: unknown): void {
-  const v = raw as { on?: unknown; stamp?: unknown } | null;
+  const v = raw as { on?: unknown; seconds?: unknown; stamp?: unknown } | null;
   if (!v || typeof v.on !== 'boolean') return;
   const stamp = Number(v.stamp) || 0;
   if (stamp < switchStamp) return;
   switchStamp = stamp;
-  try { localStorage.setItem(SWITCH_KEY, JSON.stringify({ on: v.on, stamp })); } catch { /* storage unavailable */ }
+  const seconds = logoFlagSeconds(v.seconds);
+  try { localStorage.setItem(SWITCH_KEY, JSON.stringify({ on: v.on, seconds, stamp })); } catch { /* storage unavailable */ }
+  setPeriod(seconds);
   if (v.on === switchOn) return;
   switchOn = v.on;
   switchSubscribers.forEach((fn) => fn());

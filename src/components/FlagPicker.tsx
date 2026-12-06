@@ -4,56 +4,16 @@
 // like an uploaded flag — so overlays never depend on flagcdn at show time.
 // "Upload my own picture" hands back to the normal file upload.
 //
-// Country names come from the browser (Intl.DisplayNames), so the list is a
-// short string of codes rather than a 250-row table.
+// The country list itself lives in utils/countryFlags.ts (shared with the
+// slot-list smart paste).
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import axios from 'axios';
 import { uploadToCloudinary } from '../utils/cloudinaryUpload.tsx';
+import { flagList, type FlagEntry } from '../utils/countryFlags';
 
-const CODES = (
-  'ad ae af ag ai al am ao aq ar as at au aw ax az ba bb bd be bf bg bh bi bj bl bm bn bo bq br bs bt bv bw by bz ' +
-  'ca cc cd cf cg ch ci ck cl cm cn co cr cu cv cw cx cy cz de dj dk dm do dz ec ee eg eh er es et fi fj fk fm fo fr ' +
-  'ga gb gd ge gf gg gh gi gl gm gn gp gq gr gs gt gu gw gy hk hm hn hr ht hu id ie il im in io iq ir is it je jm jo jp ' +
-  'ke kg kh ki km kn kp kr kw ky kz la lb lc li lk lr ls lt lu lv ly ma mc md me mf mg mh mk ml mm mn mo mp mq mr ms mt mu mv mw mx my mz ' +
-  'na nc ne nf ng ni nl no np nr nu nz om pa pe pf pg ph pk pl pm pn pr ps pt pw py qa re ro rs ru rw ' +
-  'sa sb sc sd se sg sh si sj sk sl sm sn so sr ss st sv sx sy sz tc td tf tg th tj tk tl tm tn to tr tt tv tw tz ' +
-  'ua ug um us uy uz va vc ve vg vi vn vu wf ws xk ye yt za zm zw'
-).split(' ');
-
-/** Flags flagcdn has that are not ISO countries (no browser name for them). */
-const EXTRA: Record<string, string> = {
-  'gb-eng': 'England', 'gb-sct': 'Scotland', 'gb-wls': 'Wales', 'gb-nir': 'Northern Ireland',
-  eu: 'European Union', un: 'United Nations', xk: 'Kosovo',
-};
-
-/** Other names people search by. */
-const ALIASES: Record<string, string> = {
-  us: 'usa america united states', gb: 'uk britain great britain england', ae: 'uae emirates dubai',
-  kr: 'korea south korea', kp: 'north korea dprk', ru: 'russia', cn: 'china prc', tw: 'taiwan',
-  vn: 'vietnam', tr: 'turkey turkiye', cz: 'czech republic czechia', nl: 'holland netherlands',
-  ci: 'ivory coast', mm: 'burma myanmar', sa: 'ksa saudi', ps: 'palestine', ir: 'iran', la: 'laos',
-  sy: 'syria', mk: 'macedonia', sz: 'swaziland eswatini', cv: 'cape verde', bo: 'bolivia',
-  ve: 'venezuela', md: 'moldova', tz: 'tanzania', cd: 'drc congo kinshasa', cg: 'congo brazzaville',
-  va: 'vatican holy see', ph: 'philippines', bd: 'bangladesh', np: 'nepal', pk: 'pakistan', in: 'india bharat',
-};
-
-export interface FlagEntry { code: string; name: string; search: string }
-
-let cached: FlagEntry[] | null = null;
-export function flagList(): FlagEntry[] {
-  if (cached) return cached;
-  let names: Intl.DisplayNames | null = null;
-  try { names = new Intl.DisplayNames(['en'], { type: 'region' }); } catch { /* very old browser: codes only */ }
-  const all = [...CODES, ...Object.keys(EXTRA).filter((c) => !CODES.includes(c))].map((code) => {
-    let name = EXTRA[code] || '';
-    if (!name) { try { name = names?.of(code.toUpperCase()) || ''; } catch { /* unknown code */ } }
-    name = name || code.toUpperCase();
-    return { code, name, search: `${name} ${code} ${ALIASES[code] || ''}`.toLowerCase() };
-  });
-  cached = all.sort((a, b) => a.name.localeCompare(b.name));
-  return cached;
-}
+export { flagList };
+export type { FlagEntry };
 
 export const flagThumb = (code: string) => `https://flagcdn.com/w80/${code}.png`;
 const flagFull = (code: string) => `https://flagcdn.com/w640/${code}.png`;
@@ -73,6 +33,43 @@ export async function uploadCountryFlag(code: string): Promise<string> {
     const r = await axios.post('https://api.cloudinary.com/v1_1/dczgqqgdp/image/upload', form);
     return r.data.secure_url;
   }
+}
+
+// Country code → our Cloudinary URL for it, so the slot-list paste doesn't
+// upload the same Nepal flag again for every team / every paste.
+const FLAG_URLS_KEY = 'ss:countryFlagUrls:v1';
+const readFlagUrls = (): Record<string, string> => {
+  try { return JSON.parse(localStorage.getItem(FLAG_URLS_KEY) || '{}') || {}; } catch { return {}; }
+};
+const inFlight = new Map<string, Promise<string>>();
+
+/**
+ * Which country a flag picture is, when we can tell: one we uploaded from
+ * this browser, a flagcdn link, or a file named after its code ("np.png").
+ * null = unknown (a custom upload, the default flag, nothing).
+ */
+export function flagCodeFromUrl(url: string | undefined | null): string | null {
+  if (!url) return null;
+  const known = Object.entries(readFlagUrls()).find(([, u]) => u === url);
+  if (known) return known[0];
+  const m = url.match(/flagcdn\.com\/(?:[wh]\d+(?:x\d+)?\/)?([a-z]{2}(?:-[a-z]{3})?)\.(?:png|svg|webp|jpg)/i)
+    || url.match(/\/([a-z]{2}(?:-[a-z]{3})?)(?:_[a-z0-9]{4,8})?\.(?:png|svg|webp|jpe?g|avif)(?:\?|$)/i);
+  return m && flagList().some((f) => f.code === m[1].toLowerCase()) ? m[1].toLowerCase() : null;
+}
+
+/** uploadCountryFlag, but each country is uploaded once per browser. */
+export function countryFlagUrl(code: string): Promise<string> {
+  const known = readFlagUrls()[code];
+  if (known) return Promise.resolve(known);
+  let p = inFlight.get(code);
+  if (!p) {
+    p = uploadCountryFlag(code).then((url) => {
+      try { localStorage.setItem(FLAG_URLS_KEY, JSON.stringify({ ...readFlagUrls(), [code]: url })); } catch { /* storage off */ }
+      return url;
+    }).finally(() => inFlight.delete(code));
+    inFlight.set(code, p);
+  }
+  return p;
 }
 
 const CSS = `
@@ -137,7 +134,8 @@ const FlagPicker: React.FC<Props> = ({ open, onClose, onPicked, onUploadOwn }) =
     if (busy) return;
     setBusy(f.code); setError(null);
     try {
-      const url = await uploadCountryFlag(f.code);
+      // Reuses this country's earlier upload, and remembers which country the URL is.
+      const url = await countryFlagUrl(f.code);
       onPicked(url, f);
       onClose();
     } catch (e: any) {

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState, createContext, useContext } from 'react';
 import { isWinningPlacement } from '../../shared/hooks/officialStandings';
 import { TeamLogo } from '../../shared/components/TeamLogo';
+import { useScheduleBoxSize, fitScale, ScheduleSizeInputs } from '../../shared/scheduleBox';
 
 /* FOREST — Highlight Schedule (corner widget, 1920×1080, ≤ 6 matches).
    Data handling unchanged: matches + matchDatas zipped by index, optional
@@ -722,6 +723,7 @@ const HighlightSchedule: React.FC<ScheduleProps> = ({ tournament, round, matches
     }
   });
   const layout: Layout = layoutProp ?? layoutState;
+  const box = useScheduleBoxSize();
 
   // matches + matchDatas zipped by index (prop-only, as before)
   const matches: Match[] = useMemo(() => {
@@ -812,7 +814,14 @@ const HighlightSchedule: React.FC<ScheduleProps> = ({ tournament, round, matches
       <div style={{ width: 1920, height: 1080, position: 'relative', overflow: 'visible', fontFamily: FONT, fontWeight: 700 }}>
         <ForestDefs />
         {(round || demo) && n > 0 && (
-          <div key={`list-${run}-${layout}`}>
+          <div
+            key={`list-${run}-${layout}`}
+            style={box ? {
+              position: 'absolute', inset: 0,
+              transform: `scale(${fitScale(boxSize(layout, n).w, boxSize(layout, n).h, box)})`,
+              transformOrigin: layout === 'vertical' ? `${MARGIN}px ${MARGIN}px` : `${MARGIN}px calc(100% - ${MARGIN}px)`,
+            } : undefined}
+          >
             <ScheduleBox layout={layout} count={n} run={run}>
               {views.map((v, i) => (
                 <MatchCard key={v.key} v={v} order={i} isNext={i === nextIndex} layout={layout} run={run} />
@@ -830,6 +839,10 @@ const HighlightSchedule: React.FC<ScheduleProps> = ({ tournament, round, matches
             LAYOUT: {layout === 'vertical' ? 'VERTICAL ▸ SWITCH TO HORIZONTAL' : 'HORIZONTAL ▸ SWITCH TO VERTICAL'}
           </button>
         )}
+        {/* W × H of the schedule box — BELOW the canvas, beside the layout switch */}
+        <span style={{ ...btn, left: 820, padding: 4, display: 'inline-flex', alignItems: 'center', fontFamily: 'system-ui, sans-serif' }}>
+          <ScheduleSizeInputs primary={primary} />
+        </span>
       </div>
     </ForestCtx.Provider>
   );

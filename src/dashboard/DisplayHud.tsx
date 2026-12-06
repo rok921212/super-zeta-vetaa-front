@@ -25,7 +25,7 @@ interface Match       { _id: string; matchName?: string; matchNo?: number; _matc
 // matching on-screen/off-screen files — no renderer changes needed here.
 // Any view Theme2 doesn't implement yet will show the "not available"
 // placeholder instead of crashing, same as any other theme.
-const THEMES = ['Theme1', 'Theme2', 'Theme3', 'Theme4', 'Theme5', 'Theme6','Theme7','Theme8','Theme9'];
+const THEMES = ['Theme1', 'Theme2', 'Theme3', 'Theme4', 'Theme5', 'Theme6','Theme7','Theme8','Theme9','Theme10'];
 
 // Overlay views (tiles) live in ./overlayViews.ts, shared with the Designer.
 
@@ -761,6 +761,9 @@ const DisplayHud: React.FC = () => {
   const [syncBusy, setSyncBusy] = useState(false);
   // SWITCH FLAGS: every theme alternates each team's logo with its flag while on.
   const [logoFlagOn, setLogoFlagOn] = useState(true);
+  // How long the logo and the flag each stay (seconds, default 5); the box shows the draft.
+  const [logoFlagSecs, setLogoFlagSecs] = useState(5);
+  const [logoFlagSecsDraft, setLogoFlagSecsDraft] = useState('5');
   // The Info link's rotation as the server holds it (null = single view).
   const [infoRotation, setInfoRotation] = useState<InfoRotationActive | null>(null);
   const [logoFlagBusy, setLogoFlagBusy] = useState(false);
@@ -777,6 +780,8 @@ const DisplayHud: React.FC = () => {
     }
     if (typeof data?.key === 'string' && data.key) setSyncKey(data.key);
     if (typeof data?.logoFlag?.on === 'boolean') setLogoFlagOn(data.logoFlag.on);
+    const lfSecs = Math.round(Number(data?.logoFlag?.seconds));
+    if (Number.isFinite(lfSecs) && lfSecs >= 1 && lfSecs <= 60) { setLogoFlagSecs(lfSecs); setLogoFlagSecsDraft(String(lfSecs)); }
     const rot = data?.overlayInfo?.rotation;
     setInfoRotation(rot && Array.isArray(rot.items) && rot.items.length >= 2
       ? { count: rot.items.length, intervalSec: Number(rot.intervalSec) || 0, shuffle: rot.shuffle === true }
@@ -1190,6 +1195,26 @@ const DisplayHud: React.FC = () => {
       setLogoFlagBusy(false);
     }
   }, [logoFlagOn]);
+
+  // SWITCH FLAGS seconds: saved on Enter / leaving the box; 1-60, default 5.
+  const saveLogoFlagSecs = useCallback(async () => {
+    const n = Math.round(Number(logoFlagSecsDraft));
+    if (!Number.isFinite(n) || n < 1 || n > 60) { setLogoFlagSecsDraft(String(logoFlagSecs)); return; }
+    setLogoFlagSecsDraft(String(n));
+    if (n === logoFlagSecs) return;
+    const prev = logoFlagSecs;
+    setLogoFlagBusy(true);
+    setLogoFlagSecs(n);
+    try {
+      await api.put('/overlay-sync/logo-flag', { seconds: n });
+    } catch {
+      setLogoFlagSecs(prev);
+      setLogoFlagSecsDraft(String(prev));
+      alert('Failed to save the switch time. Please try again.');
+    } finally {
+      setLogoFlagBusy(false);
+    }
+  }, [logoFlagSecsDraft, logoFlagSecs]);
 
   // While on, the permanent links show the round the API is enabled for, and
   // that round's selected match. The server moves them there itself the moment
@@ -1937,6 +1962,26 @@ const DisplayHud: React.FC = () => {
                           <span className="hd-switch-track"><span className="hd-switch-knob" /></span>
                           SWITCH FLAGS
                         </button>
+                        <label
+                          className="hd-switch"
+                          style={{ gap: 6, cursor: 'default', opacity: logoFlagOn ? 1 : 0.5 }}
+                          title="How long the logo and the flag each stay before switching (1-60 seconds, default 5)"
+                        >
+                          EVERY
+                          <input
+                            type="number"
+                            min={1}
+                            max={60}
+                            step={1}
+                            value={logoFlagSecsDraft}
+                            disabled={logoFlagBusy}
+                            onChange={(e) => setLogoFlagSecsDraft(e.target.value)}
+                            onBlur={saveLogoFlagSecs}
+                            onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
+                            style={{ width: 52, padding: '2px 6px', background: '#111215', color: 'inherit', border: '1px solid #3a3c42', borderRadius: 4, font: 'inherit', textAlign: 'center' }}
+                          />
+                          SEC
+                        </label>
                         {permanentOn && (
                           <div className="hd-sync-note">
                             {apiRound && syncTarget!.roundId === apiRound.roundId

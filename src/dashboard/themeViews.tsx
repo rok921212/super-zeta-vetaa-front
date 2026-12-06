@@ -83,15 +83,15 @@ export function renderThemeView(view: string, theme: string, d: ThemeViewData): 
     case 'LiveFrags':
       return renderComp('LiveFrags', { tournament, round, match, matchData });
     case 'MatchData':
-      return renderComp('MatchData', { key: rankingReplay, tournament, round, match, matchData });
+      return renderComp('MatchData', { key: rankingReplay, tournament, round, match, matchData, matches });
     case 'MatchFragrs':
-      return renderComp('MatchFragrs', { tournament, round, match, matchData });
+      return renderComp('MatchFragrs', { tournament, round, match, matchData, matches });
     case 'WwcdSummary':
       return renderComp('WwcdSummary', { tournament, round, match, matchData });
     case 'WwcdStats':
-      return renderComp('WwcdStats', { tournament, round, match, matchData });
+      return renderComp('WwcdStats', { tournament, round, match, matchData, matches });
     case 'OverAllData':
-      return renderComp('OverallData', { key: rankingReplay, tournament, round, match, matchData, overallData, matches, matchDatas });
+      return renderComp('OverallData', { key: rankingReplay, tournament, round, match, matchData, overallData, matches, matchDatas, selectedScheduleMatches: selectedScheduleMatchIds });
     case 'OverallFrags':
       return renderComp('OverallFrags', { tournament, round, match, matchData, overallData, matches, matchDatas });
     case 'Schedule':
@@ -119,7 +119,7 @@ export function renderThemeView(view: string, theme: string, d: ThemeViewData): 
     case 'slots':
       return renderComp('Slots', { tournament, round, match, matchData });
     case 'mvp':
-      return renderComp('Mvp', { tournament, round, match, matchData, backpackInfo });
+      return renderComp('Mvp', { tournament, round, match, matchData, backpackInfo, matches });
     case 'highlightPoints':
       return renderComp('HighlightPoints', { tournament, round, match, matchData, overallData, matches, matchDatas });
     case 'HighlightSchedule':

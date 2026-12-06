@@ -55,7 +55,7 @@ test('view keys match the backend whitelist (drift guard)', () => {
 });
 
 test('helpers: numbering, slot lookup, defaults, view guess, error text', () => {
-  expect(nextThemeNumber([])).toBe(9);
+  expect(nextThemeNumber([])).toBe(11);
   expect(nextThemeNumber([theme({ number: 9 }), theme({ _id: 'x', number: 12 })])).toBe(13);
   const t = theme({ slots: [{ viewKey: 'Alerts', layoutId: 'L1', name: 'x', publicId: 'p', publishedRev: 1, defaults: null }] });
   expect(findThemeSlot([t], 'L1')?.slot.viewKey).toBe('Alerts');
@@ -82,7 +82,7 @@ test('applyThemeChoice: new theme -> create + setSlot; none -> clears the curren
   expect(mockApi.put).toHaveBeenCalledWith('/custom-themes/t9/slots/Lower', { layoutId: null });
 });
 
-test('publishing from the editor adds the layout to a new Theme9', async () => {
+test('publishing from the editor adds the layout to a new Theme11', async () => {
   const doc = { ...createEmptyLayout(), elements: [{ id: 'a', type: 'text', x: 0, y: 0, w: 100, h: 40, text: 'hi' }] };
   const layout = {
     _id: 'aaaaaaaaaaaaaaaaaaaaaaaa', name: 'Lower Third', publicId: 'pub12345', schemaVersion: 1, draftRev: 1, publishedRev: 0,
@@ -114,9 +114,9 @@ test('publishing from the editor adds the layout to a new Theme9', async () => {
   await screen.findByText('Publish');
   await waitFor(() => expect(screen.getByTestId('save-status').textContent).toBe('Saved'));
   fireEvent.click(screen.getByText('Publish'));
-  // "Add to theme" defaults to a NEW theme (Theme9) as Lower Third, guessed from the name
+  // "Add to theme" defaults to a NEW theme (Theme11) as Lower Third, guessed from the name
   const dialog = await screen.findByRole('dialog');
-  expect(within(dialog).getByText('+ New theme → Theme9')).toBeInTheDocument();
+  expect(within(dialog).getByText('+ New theme → Theme11')).toBeInTheDocument();
   expect((within(dialog).getAllByRole('combobox')[0] as HTMLSelectElement).value).toBe('new');
   expect((within(dialog).getAllByRole('combobox')[1] as HTMLSelectElement).value).toBe('Lower');
   const dialogPublish = within(dialog).getByText('Publish');

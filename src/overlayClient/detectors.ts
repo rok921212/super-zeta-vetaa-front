@@ -93,6 +93,8 @@ export function createMilestoneDetector(options?: MilestoneOptions, initialMatch
   let distanceDone: Record<string, boolean> = {};
   let prevSig = '';
   let resetMatch = false;
+  /** False until the first payload of the match has been recorded. */
+  let primed = false;
 
   const detector: MilestoneDetector = {
     get lastCallResetMatch() { return resetMatch; },
@@ -115,6 +117,7 @@ export function createMilestoneDetector(options?: MilestoneOptions, initialMatch
         firstBloodDone = false;
         prevSig = '';
         resetMatch = true;
+        primed = false;
       }
 
       // Change gate: skip when no tracked counter moved.
@@ -232,6 +235,9 @@ export function createMilestoneDetector(options?: MilestoneOptions, initialMatch
         }
       }
 
+      // The first payload of a match (overlay opened / OBS refreshed mid-game)
+      // only records the counters: its milestones already happened on air.
+      if (!primed) { primed = true; return []; }
       return found;
     },
   };

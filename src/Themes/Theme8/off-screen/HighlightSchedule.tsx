@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { isWinningPlacement } from '../../shared/hooks/officialStandings';
 import { TeamLogo } from '../../shared/components/TeamLogo';
+import { useScheduleBoxSize, fitGrid, gridStyle, ScheduleSizeInputs } from '../../shared/scheduleBox';
 
 // THEME8 "WHITE LABEL" — Highlight Schedule (corner widget, 1920×1080, ≤ 6 matches).
 // Made for the highlights screen: no heading, compact cards in the LEFT CORNER.
@@ -518,6 +519,7 @@ const HighlightSchedule: React.FC<ScheduleProps> = ({
     }
   });
   const layout: Layout = layoutProp ?? layoutState;
+  const box = useScheduleBoxSize();
 
   // matches + matchDatas zipped by index (prop-only, as before)
   const matches: Match[] = useMemo(() => {
@@ -585,8 +587,17 @@ const HighlightSchedule: React.FC<ScheduleProps> = ({
 
   // block position: column → top-left corner · row → bottom-left
   const n = views.length;
-  const blockStyle: React.CSSProperties =
-    layout === 'vertical'
+  // A W×H box typed under the canvas: the cards wrap into the column/row
+  // count that makes them biggest and scale (up or down) to fill the box,
+  // still anchored to the same corner.
+  const fit = box && n ? fitGrid(n, CARD_W, CARD_H, GAP, box, layout) : null;
+  const blockStyle: React.CSSProperties = fit
+    ? {
+        position: 'absolute', left: MARGIN, ...(layout === 'vertical' ? { top: MARGIN } : { bottom: MARGIN }),
+        ...gridStyle(fit, CARD_W, CARD_H, GAP, layout),
+        transform: `scale(${fit.scale})`, transformOrigin: layout === 'vertical' ? 'top left' : 'bottom left',
+      }
+    : layout === 'vertical'
       ? { position: 'absolute', left: MARGIN, top: MARGIN, display: 'flex', flexDirection: 'column', gap: GAP }
       : { position: 'absolute', left: MARGIN, bottom: MARGIN, display: 'flex', flexDirection: 'row', gap: GAP };
 
@@ -633,6 +644,10 @@ const HighlightSchedule: React.FC<ScheduleProps> = ({
           LAYOUT: {layout === 'vertical' ? 'VERTICAL ▸ SWITCH TO HORIZONTAL' : 'HORIZONTAL ▸ SWITCH TO VERTICAL'}
         </button>
       )}
+      {/* W × H of the schedule box — BELOW the canvas, beside the layout switch */}
+      <span style={{ ...btn, left: 820, padding: 4, display: 'inline-flex', alignItems: 'center', fontFamily: 'system-ui, sans-serif' }}>
+        <ScheduleSizeInputs primary={primary} />
+      </span>
     </div>
   );
 };

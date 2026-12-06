@@ -146,7 +146,9 @@ export function toAlertTeam(
     teamName: entry.teamName,
     teamLogo: entry.teamLogo,
     teamFlag: entry.teamFlag,
-    teamRank: entry.rank ?? 0,
+    // Stored rank first; if it's still 0 (wipe landed before the game placed
+    // the team), the live team's rank once the game has written it.
+    teamRank: (entry.rank ?? 0) > 0 ? (entry.rank as number) : (Number(live?.rank) > 0 ? Number(live.rank) : 0),
     totalKills: entry.totalKills ?? 0,
     placePoints: entry.placePoints ?? 0,
     players: live?.players ?? [],

@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { motion } from 'framer-motion';
 import { computeMatchStandings } from '../../shared/hooks/officialStandings';
 import { TeamLogo } from '../../shared/components/TeamLogo';
+import { useScheduleBoxSize, fitGrid, gridStyle, ScheduleSizeInputs } from '../../shared/scheduleBox';
 
 interface Tournament {
   _id: string;
@@ -208,6 +209,7 @@ const FloatingLayoutSwitch: React.FC<{
       </span>
       {btn('vertical', '☰ Vertical')}
       {btn('horizontal', '⫼ Horizontal')}
+      <ScheduleSizeInputs primary={primary} />
     </div>,
     document.body
   );
@@ -567,6 +569,7 @@ const HighlightSchedule: React.FC<ScheduleProps> = ({
   const sharedOrientation = useScheduleOrientation();
   const orientation = orientationProp ?? sharedOrientation;
   const horizontal = orientation === 'horizontal';
+  const box = useScheduleBoxSize();
   const canvasRef = useRef<HTMLDivElement>(null);
 
   const sortedMatches = useMemo<Match[]>(() => {
@@ -617,6 +620,12 @@ const HighlightSchedule: React.FC<ScheduleProps> = ({
     (STAGE_W - EDGE * 2) / Math.max(groupW, 1),
     (STAGE_H - EDGE * 2) / Math.max(groupH, 1)
   );
+  // A W×H box typed under the canvas: the cards wrap into the column/row
+  // count that makes them biggest, then scale (up or down) to fill it.
+  const fit = box && n ? fitGrid(n, ROW_W, ROW_H, GAP, box, orientation) : null;
+  const groupStyle: React.CSSProperties = fit
+    ? { ...gridStyle(fit, ROW_W, ROW_H, GAP, orientation), flex: 'none', transform: `scale(${fit.scale})` }
+    : { width: groupW, height: groupH, gap: GAP, transform: `scale(${scale})` };
 
   return (
     <div ref={canvasRef} className="w-[1920px] h-[1080px] relative overflow-hidden flex items-center justify-center">
@@ -642,8 +651,8 @@ const HighlightSchedule: React.FC<ScheduleProps> = ({
       {/* keyed on orientation so the cards replay their entrance when it flips */}
       <div
         key={orientation}
-        className={`flex flex-none ${horizontal ? 'flex-row' : 'flex-col'}`}
-        style={{ width: groupW, height: groupH, gap: GAP, transform: `scale(${scale})` }}
+        className={fit ? '' : `flex flex-none ${horizontal ? 'flex-row' : 'flex-col'}`}
+        style={groupStyle}
       >
         {sortedMatches.map((match, index) => (
           <MatchCard

@@ -1,7 +1,8 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useRef } from 'react';
 import { motion } from 'framer-motion';
 import { computeMatchStandings } from '../../shared/hooks/officialStandings';
 import { TeamLogo } from '../../shared/components/TeamLogo';
+import { useScheduleBoxSize, fitGrid, gridStyle, FloatingScheduleControls } from '../../shared/scheduleBox';
 
 interface Tournament {
   _id: string;
@@ -210,6 +211,9 @@ const HighlightSchedule: React.FC<ScheduleProps> = ({ tournament, round, matches
       .sort((a, b) => (matchNumber(a) || 0) - (matchNumber(b) || 0));
   }, [propMatches, propMatchDatas, selectedScheduleMatches]);
 
+  const box = useScheduleBoxSize();
+  const canvasRef = useRef<HTMLDivElement>(null);
+
   if (!round) {
     return (
       <div className="w-[1920px] h-[1080px] text-white flex items-center justify-center">No round selected</div>
@@ -223,10 +227,18 @@ const HighlightSchedule: React.FC<ScheduleProps> = ({ tournament, round, matches
   // it shrinks as a whole to keep every match on screen.
   const rowWidth = sortedMatches.length * CARD_W + Math.max(sortedMatches.length - 1, 0) * GAP;
   const scale = Math.min(1, (STAGE_W - EDGE * 2) / Math.max(rowWidth, 1));
+  // A W×H box typed under the canvas: the row wraps onto as many rows as
+  // makes the cards biggest, then scales (up or down) to fill the box.
+  const fit = box && sortedMatches.length ? fitGrid(sortedMatches.length, CARD_W, CARD_H, GAP, box, 'horizontal') : null;
 
   return (
-    <div className="w-[1920px] h-[1080px] relative overflow-hidden flex items-center justify-center">
-      <div className="flex flex-none" style={{ width: rowWidth, gap: GAP, transform: `scale(${scale})` }}>
+    <div ref={canvasRef} className="w-[1920px] h-[1080px] relative overflow-hidden flex items-center justify-center">
+      <div
+        className={fit ? '' : 'flex flex-none'}
+        style={fit
+          ? { ...gridStyle(fit, CARD_W, CARD_H, GAP, 'horizontal'), flex: 'none', transform: `scale(${fit.scale})` }
+          : { width: rowWidth, gap: GAP, transform: `scale(${scale})` }}
+      >
         {sortedMatches.map((match, index) => (
           <MatchCard key={match._id} match={match} index={index} primary={primary} secondary={secondary} />
         ))}
@@ -235,6 +247,7 @@ const HighlightSchedule: React.FC<ScheduleProps> = ({ tournament, round, matches
       {sortedMatches.length === 0 && (
         <div className="text-white font-[Righteous] text-[32px]">No matches scheduled</div>
       )}
+      <FloatingScheduleControls anchorRef={canvasRef} primary={primary} />
     </div>
   );
 };

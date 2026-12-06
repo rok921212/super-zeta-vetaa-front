@@ -64,7 +64,7 @@ afterEach(() => { cleanup(); console.error = consoleError; });
 
 test('registry lists every theme graphic on disk (~230)', () => {
   const all = listBuiltinGraphics();
-  expect(new Set(all.map((g) => g.theme)).size).toBe(8);
+  expect(new Set(all.map((g) => g.theme)).size).toBe(10);
   expect(all.length).toBeGreaterThan(150);
   expect(all.find((g) => g.theme === 'Theme6' && g.view === 'alerts')?.label).toBe('Elimination Alerts');
   expect(resolveComponent('Theme3', 'rostershowcase')).toBeTruthy(); // FALLBACKS still apply (Theme3 has no file of its own)

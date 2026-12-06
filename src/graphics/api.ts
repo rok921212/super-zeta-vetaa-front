@@ -231,7 +231,7 @@ export function findThemeSlot(themes: CustomTheme[], layoutId: string): { theme:
 }
 
 /** The number the next new custom theme will get (mirrors the backend: max(8, highest) + 1). */
-export const nextThemeNumber = (themes: CustomTheme[]): number => Math.max(8, ...themes.map((t) => t.number)) + 1;
+export const nextThemeNumber = (themes: CustomTheme[]): number => Math.max(10, ...themes.map((t) => t.number)) + 1;
 
 // ── uploaded fonts (.woff2, one library per account) ──────────────────────────
 

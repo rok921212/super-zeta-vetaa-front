@@ -4,9 +4,11 @@ import {
   alphaOf, analyzeBorder, applyMask, colorKeyMask, decontaminate, intersect, keptArea,
   refineEdges, removeSmallIslands, snapOutsideEdgeBand, tightenAlpha, type Mask, type Pixels, type RGB,
 } from './mask';
+import { adjustColors, type ColorAdjust } from './colorAdjust';
 
 export { isModelCached, AI_QUALITY_LABEL, type AiQuality } from './bgRemoval';
 export type { Mask, Pixels, RGB } from './mask';
+export { NO_ADJUST, isNoAdjust, type ColorAdjust } from './colorAdjust';
 
 export type ImageKind = 'logo' | 'flag' | 'player';
 
@@ -123,6 +125,8 @@ export interface RenderOptions {
   decontaminateColor?: RGB;
   cropTopRatio?: number;
   cropBottomRatio?: number;
+  /** Hue / saturation / lightness / darkness, applied to the cut-out pixels. */
+  adjust?: ColorAdjust;
 }
 
 /** Applies the mask and composes onto the kind's fixed canvas → transparent PNG. */
@@ -130,6 +134,7 @@ export async function renderOutput(img: WorkingImage, mask: Mask, opts: RenderOp
   const rgba = applyMask(img.px, mask);
   const out: Pixels = { data: rgba, width: img.px.width, height: img.px.height };
   if (opts.decontaminateColor) decontaminate(out, mask, opts.decontaminateColor);
+  adjustColors(rgba, opts.adjust);
   return composeOnCanvas(new ImageData(rgba, img.px.width, img.px.height), {
     ...OUTPUT_SIZE[opts.kind],
     placement: PLACEMENT[opts.kind],

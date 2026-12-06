@@ -1,11 +1,23 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { createPortal } from "react-dom";
-import { FaTrash, FaEdit, FaTimes, FaSearch, FaChevronDown, FaChevronUp, FaUsers, FaPlus, FaCheck, FaLayerGroup, FaSpinner, FaPaste, FaUpload, FaKey, FaUserEdit } from "react-icons/fa";
+import { FaTrash, FaEdit, FaTimes, FaSearch, FaChevronDown, FaChevronUp, FaUsers, FaPlus, FaCheck, FaLayerGroup, FaSpinner, FaPaste, FaUpload, FaKey, FaUserEdit, FaFileCsv, FaMagic, FaCopy } from "react-icons/fa";
+import { parseSlotList, looksLikeCsv, teamMatchScore, pickAutoMatch, fallbackQuery } from "./slotListParser";
 import { useParams } from "react-router-dom";
 import Papa from "papaparse";
 import api from "../login/api.tsx";
 import { getOrFetch, setCache, removeCache, teamsListCacheKey } from "./cache";
 import { useTeamEditCodes, teamUpdateUrl } from "./teamEditCodes";
+import { flagCodeFromCell } from "../utils/countryFlags";
+import { countryFlagUrl, flagThumb, flagCodeFromUrl } from "../components/FlagPicker";
+
+// The team's flag beside its logo. Hidden when the team has none or the
+// picture fails to load.
+const TeamFlag: React.FC<{ flag?: string; size?: number }> = ({ flag, size = 14 }) =>
+  flag ? (
+    <img src={flag} alt="" className="gx-team-flag" width={Math.round(size * 1.43)} height={size}
+      style={{ width: Math.round(size * 1.43), height: size }} loading="lazy" decoding="async"
+      onError={e => { e.currentTarget.style.display = 'none'; }} />
+  ) : null;
 
 // The Teams page's own form (logo, flag, players, photos), loaded only when
 // a team is edited or created from here.
@@ -17,6 +29,7 @@ interface Team {
   teamFullName: string;
   teamTag: string;
   logo?: string;
+  teamFlag?: string;
 }
 
 interface Slot {
@@ -37,7 +50,8 @@ interface SelectedTeam {
 }
 
 // ── Bulk add via pasted CSV ──────────────────────────────────────────────────
-interface BulkAddParsedRow { slot: number | null; teamName: string; teamTag: string; rowNum: number; }
+/** `flag`: country code ("np") from the optional flag column (code, emoji or country name). */
+interface BulkAddParsedRow { slot: number | null; teamName: string; teamTag: string; flag: string | null; rowNum: number; }
 interface BulkSearchResultRow { teamName: string; teamTag: string; matches: Team[]; truncated?: boolean; }
 interface BulkSearchResponse { results: BulkSearchResultRow[]; matchedRows: number; unmatchedRows: number; totalTeamsFound: number; }
 
@@ -56,8 +70,10 @@ const HEADER_TAG_RE = /^team[\s_]*tag$/i;
 const STRICT_INT_RE = /^\d+$/; // must be the WHOLE cell — parseInt alone is too lenient (see below)
 
 // Accepts two shapes, auto-detected per row, header row optional:
-//   slot,team_name,team_tag   (explicit slot)
-//   team_name,team_tag        (no slot — assigned later on apply)
+//   slot,team_name,team_tag[,flag]   (explicit slot)
+//   team_name,team_tag[,flag]        (no slot — assigned later on apply)
+// flag = a country code ("np"), a flag emoji or a country name; the team's
+// flag is set to it when the rows are added.
 function parseBulkAddRows(rows: string[][]): { parsed: BulkAddParsedRow[]; warnings: string[]; truncatedCount: number } {
   let data = rows;
   let headerOffset = 0;
@@ -72,17 +88,20 @@ function parseBulkAddRows(rows: string[][]): { parsed: BulkAddParsedRow[]; warni
   data.forEach((cells, i) => {
     const rowNum = i + 1 + headerOffset;
     const c = cells.map(x => (x || '').trim());
-    let slot: number | null = null, teamName = '', teamTag = '';
+    let slot: number | null = null, teamName = '', teamTag = '', flagCell = '';
     // Strict full-cell integer match — plain parseInt would misparse a
     // digit-leading team name like "4 MAN MAIN ESPORTS" as slot=4 if a
     // stray trailing comma ever turns a 2-column row into 3 cells.
     if (c.length >= 3 && STRICT_INT_RE.test(c[0]) && parseInt(c[0], 10) >= 1) {
-      slot = parseInt(c[0], 10); teamName = c[1] || ''; teamTag = c[2] || '';
+      slot = parseInt(c[0], 10); teamName = c[1] || ''; teamTag = c[2] || ''; flagCell = c[3] || '';
+    } else if (c.length >= 3 && c[0] === '') {
+      // ",name,tag" — a slot-less row inside a slotted CSV (smart convert writes these).
+      teamName = c[1] || ''; teamTag = c[2] || ''; flagCell = c[3] || '';
     } else {
-      teamName = c[0] || ''; teamTag = c[1] || '';
+      teamName = c[0] || ''; teamTag = c[1] || ''; flagCell = c[2] || '';
     }
     if (!teamName || !teamTag) { warnings.push(`Row ${rowNum}: missing team name or tag, skipped`); return; }
-    parsed.push({ slot, teamName, teamTag, rowNum });
+    parsed.push({ slot, teamName, teamTag, flag: flagCodeFromCell(flagCell), rowNum });
   });
   const truncatedCount = Math.max(0, parsed.length - MAX_BULK_ADD_ROWS);
   return { parsed: parsed.slice(0, MAX_BULK_ADD_ROWS), warnings, truncatedCount };
@@ -419,6 +438,7 @@ const STYLES = `
 .gx-codes-note code { color: #F4F2EE; }
 .gx-group-slot-pill { font-size: 9px; font-weight: 800; color: #fff; background: var(--gx-red); min-width: 28px; height: 22px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
 .gx-group-tlogo { width: 32px; height: 32px; object-fit: cover; border: 1px solid var(--gx-line); flex-shrink: 0; }
+.gx-team-flag { object-fit: cover; border: 1px solid var(--gx-line); flex-shrink: 0; display: inline-block; vertical-align: middle; }
 .gx-group-tnlogo { width: 32px; height: 32px; flex-shrink: 0; background: var(--gx-bg); border: 1px solid var(--gx-line); display: flex; align-items: center; justify-content: center; font-size: 9px; color: var(--gx-red); opacity: 0.5; }
 .gx-group-ttag { font-size: 11px; font-weight: 700; color: var(--gx-text-muted); }
 .gx-group-tname { font-size: 12px; color: var(--gx-text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1226,7 +1246,7 @@ const TeamCard = React.memo(function TeamCard({
         ? <img src={team.logo} alt={team.teamTag} className="gx-card-logo" loading="lazy" decoding="async" />
         : <div className="gx-card-logo-placeholder">{team.teamTag?.slice(0, 2)}</div>
       }
-      <span className="gx-card-tag gx-mono">{team.teamTag}</span>
+      <span className="gx-card-tag gx-mono" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>{team.teamTag}<TeamFlag flag={team.teamFlag} size={11} /></span>
       <span className="gx-card-name">{team.teamFullName}</span>
     </div>
   );
@@ -1243,6 +1263,7 @@ const SlotRow = React.memo(function SlotRow({
         ? <img src={team.logo} alt="" className="gx-slot-logo" loading="lazy" decoding="async" />
         : <div className="gx-slot-nlogo gx-mono">{team.teamTag?.slice(0, 2)}</div>
       }
+      <TeamFlag flag={team.teamFlag} size={16} />
       <div className="gx-slot-info">
         <div className="gx-slot-tag gx-mono">{team.teamTag}</div>
         <div className="gx-slot-full">{team.teamFullName}</div>
@@ -1287,9 +1308,10 @@ const CopyCodeButton: React.FC<{ code?: string; teamTag?: string }> = ({ code, t
 };
 
 const GroupCard = React.memo(function GroupCard({
-  group, isExpanded, onToggleExpand, onEdit, onDelete, codes, onEditTeam,
+  group, isExpanded, onToggleExpand, onEdit, onUpdateCsv, onDelete, codes, onEditTeam,
 }: {
   group: Group; isExpanded: boolean; onToggleExpand: (id: string) => void; onEdit: (g: Group) => void; onDelete: (id: string) => void;
+  onUpdateCsv: (g: Group) => void;
   codes: Map<string, string>;
   onEditTeam: (teamId: string) => void;
 }) {
@@ -1328,6 +1350,13 @@ const GroupCard = React.memo(function GroupCard({
             aria-label="Edit group">
             <FaEdit color="#93959C" size={11} />
           </button>
+          <button className="gx-group-ic gx-group-ic-e"
+            onClick={e => { e.stopPropagation(); onUpdateCsv(group); }}
+            onMouseDown={e => e.preventDefault()}
+            title="Update from CSV / slot list — paste the whole list again; teams already here stay as they are, new ones are added"
+            aria-label="Update group from CSV">
+            <FaFileCsv color="#93959C" size={11} />
+          </button>
           <button className="gx-group-ic gx-group-ic-d"
             onClick={e => { e.stopPropagation(); onDelete(group._id); }}
             onMouseDown={e => e.preventDefault()}
@@ -1349,6 +1378,7 @@ const GroupCard = React.memo(function GroupCard({
                   ? <img src={slot.team.logo} alt="" className="gx-group-tlogo" loading="lazy" decoding="async" />
                   : <div className="gx-group-tnlogo gx-mono">{slot.team?.teamTag?.slice(0, 2)}</div>
                 }
+                <TeamFlag flag={slot.team?.teamFlag} size={16} />
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div className="gx-group-ttag gx-mono">{slot.team?.teamTag || '—'}</div>
                   <div className="gx-group-tname">{slot.team?.teamFullName || 'Unknown'}</div>
@@ -1381,14 +1411,75 @@ const BulkAddModal: React.FC<{
   alreadySelectedIds: Set<string>;
   /** New teams were created: the caller refreshes its team list. */
   onTeamsCreated?: () => void;
-}> = ({ onClose, onApply, alreadySelectedIds, onTeamsCreated }) => {
+  /** Update-from-CSV on an existing group: teams already in it are left as they are. */
+  addOnly?: boolean;
+  groupLabel?: string;
+  /** The smart paste found a heading like "Group A". */
+  onGroupNameDetected?: (name: string) => void;
+  /** Teams whose flag the paste just saved: team id → new flag URL. */
+  onFlagsSet?: (flags: Record<string, string>) => void;
+}> = ({ onClose, onApply, alreadySelectedIds, onTeamsCreated, addOnly, groupLabel, onGroupNameDetected, onFlagsSet }) => {
   const [csvText, setCsvText] = useState('');
+  // Smart convert: the raw paste it replaced (for Undo), what it said, and
+  // which rows had no tag (their made-up tag is ignored when matching).
+  const [convertInfo, setConvertInfo] = useState<{ original: string; count: number; warnings: string[] } | null>(null);
+  const [guessedKeys, setGuessedKeys] = useState<Set<string>>(new Set());
+  const [csvCopied, setCsvCopied] = useState(false);
+  const [scores, setScores] = useState<Record<string, number>>({});
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [response, setResponse] = useState<BulkSearchResponse | null>(null);
   const [markedByRow, setMarkedByRow] = useState<Record<number, string | null>>({});
   const [creating, setCreating] = useState(false);
   const [createErrors, setCreateErrors] = useState<string[]>([]);
+  const [settingFlags, setSettingFlags] = useState(false);
+  // Flags failed after the teams were already added: only "Close" is left.
+  const [applied, setApplied] = useState(false);
+
+  // The pasted flag becomes the team's own flag (Teams page, every group,
+  // already-created matches — PUT /teams/:id re-syncs those). Each country is
+  // uploaded to our Cloudinary once; a team already on that flag is skipped.
+  const applyFlags = useCallback(async (entries: { team: Team; flag: string | null }[]): Promise<string[]> => {
+    const todo = entries.filter((e): e is { team: Team; flag: string } => !!e.flag);
+    if (!todo.length) return [];
+    setSettingFlags(true);
+    const errors: string[] = [];
+    let changed = 0;
+    const setFlags: Record<string, string> = {};
+    try {
+      const urls = new Map<string, string>();
+      for (const code of Array.from(new Set(todo.map(e => e.flag)))) {
+        try { urls.set(code, await countryFlagUrl(code)); }
+        catch { errors.push(`Could not get the ${code.toUpperCase()} flag picture`); }
+      }
+      const seen = new Set<string>();
+      const jobs = todo.filter(e => {
+        if (seen.has(e.team._id) || !urls.has(e.flag)) return false;
+        seen.add(e.team._id);
+        // Already this country's flag (any upload of it): keep the team's own picture.
+        return e.team.teamFlag !== urls.get(e.flag) && flagCodeFromUrl(e.team.teamFlag) !== e.flag;
+      });
+      // A few at a time: each save re-syncs that team's matches on the server.
+      for (let k = 0; k < jobs.length; k += 4) {
+        const done = await Promise.all(jobs.slice(k, k + 4).map(async ({ team, flag }) => {
+          try {
+            await api.put(`/teams/${team._id}`, { teamFlag: urls.get(flag) });
+            team.teamFlag = urls.get(flag);
+            removeCache(`cache:v1:teams:byId:${team._id}`, 'session');
+            setFlags[team._id] = urls.get(flag)!;
+            return null;
+          } catch (err: any) {
+            return `${team.teamFullName} [${team.teamTag}]: flag not saved — ${err?.response?.data?.error || 'failed'}`;
+          }
+        }));
+        for (const e of done) { if (e) errors.push(e); else changed++; }
+      }
+    } finally {
+      setSettingFlags(false);
+      if (changed) { onTeamsCreated?.(); onFlagsSet?.(setFlags); }
+    }
+    return errors;
+  }, [onTeamsCreated, onFlagsSet]);
 
   const { parsed, warnings } = useMemo(() => {
     if (!csvText.trim()) return { parsed: [] as BulkAddParsedRow[], warnings: [] as string[], truncatedCount: 0 };
@@ -1401,11 +1492,36 @@ const BulkAddModal: React.FC<{
     setResponse(null);
     setSearchError(null);
     setMarkedByRow({});
+    setScores({});
     setCreateErrors([]);
     setFindRow(null);
   }, []);
 
   const handleTextChange = useCallback((e: React.ChangeEvent<HTMLTextAreaElement>) => setInput(e.target.value), [setInput]);
+
+  const isCsv = useMemo(() => looksLikeCsv(csvText), [csvText]);
+
+  // Any-format slot list → clean CSV, right in the textarea (free, local).
+  const smartConvert = useCallback(() => {
+    if (!csvText.trim()) return;
+    const res = parseSlotList(csvText);
+    if (!res.rows.length) { setSearchError('No teams found in that text — one team per line, e.g. "1. Team Name [TAG]"'); return; }
+    setConvertInfo({ original: csvText, count: res.rows.length, warnings: res.warnings });
+    setGuessedKeys(new Set(res.rows.filter(r => r.tagGuessed).map(r => `${r.teamName}|${r.teamTag}`)));
+    if (res.groupName) onGroupNameDetected?.(res.groupName);
+    setInput(res.csv);
+  }, [csvText, setInput, onGroupNameDetected]);
+
+  const undoConvert = useCallback(() => {
+    if (!convertInfo) return;
+    setInput(convertInfo.original);
+    setConvertInfo(null);
+    setGuessedKeys(new Set());
+  }, [convertInfo, setInput]);
+
+  const copyCsv = useCallback(() => {
+    void navigator.clipboard.writeText(csvText).then(() => { setCsvCopied(true); setTimeout(() => setCsvCopied(false), 1500); }).catch(() => {});
+  }, [csvText]);
 
   // A .csv file (picked or dropped on the textarea) just fills the textarea.
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -1415,6 +1531,8 @@ const BulkAddModal: React.FC<{
     try {
       setInput(await file.text());
       setFileName(file.name);
+      setConvertInfo(null);
+      setGuessedKeys(new Set());
     } catch {
       setSearchError('Could not read that file');
     }
@@ -1442,7 +1560,7 @@ const BulkAddModal: React.FC<{
       setFindLoading(true);
       try {
         const res = await api.get('/teams', { params: { search: q, limit: 10 }, signal: controller.signal });
-        setFindResults((res.data.teams || []).map((t: any) => ({ _id: t._id, teamFullName: t.teamFullName, teamTag: t.teamTag, logo: t.logo })));
+        setFindResults((res.data.teams || []).map((t: any) => ({ _id: t._id, teamFullName: t.teamFullName, teamTag: t.teamTag, logo: t.logo, teamFlag: t.teamFlag })));
       } catch (err: any) {
         if (err?.name !== 'CanceledError' && err?.code !== 'ERR_CANCELED') console.error('Team search failed:', err);
       } finally {
@@ -1485,30 +1603,78 @@ const BulkAddModal: React.FC<{
     });
   }, [response, rowFilter, rowView, markedByRow]);
 
+  // Search, then rank every candidate by how close it really is (fuzzy name +
+  // tag), look again with a looser key for rows nothing matched (typos), and
+  // tick the best one only when it's clear-cut.
   const handleSearch = useCallback(async () => {
     if (searching || parsed.length === 0) return;
     setSearching(true);
     setSearchError(null);
     try {
+      const rowInfo = parsed.map(p => ({ teamName: p.teamName, teamTag: p.teamTag, tagGuessed: guessedKeys.has(`${p.teamName}|${p.teamTag}`) }));
       const res = await api.post<BulkSearchResponse>('/teams/bulk-search', {
-        queries: parsed.map(p => ({ teamName: p.teamName, teamTag: p.teamTag })),
+        queries: rowInfo.map(p => ({ teamName: p.teamName, teamTag: p.teamTag })),
       });
-      setResponse(res.data);
+      const results = res.data.results.map(r => ({ ...r, matches: [...r.matches] }));
+
+      const missed = results.map((r, i) => (r.matches.length === 0 ? i : -1)).filter(i => i >= 0);
+      if (missed.length) {
+        try {
+          const again = await api.post<BulkSearchResponse>('/teams/bulk-search', {
+            queries: missed.map(i => fallbackQuery(rowInfo[i])),
+          });
+          again.data.results.forEach((r, k) => {
+            const i = missed[k];
+            results[i].matches = r.matches
+              .map(m => ({ m, s: teamMatchScore(rowInfo[i], m) }))
+              .filter(x => x.s >= 0.55)
+              .sort((a, b) => b.s - a.s)
+              .slice(0, 5)
+              .map(x => x.m);
+          });
+        } catch { /* the first pass still stands */ }
+      }
+
+      const nextScores: Record<string, number> = {};
       const initial: Record<number, string | null> = {};
-      res.data.results.forEach((r, i) => { if (r.matches.length === 1) initial[i] = r.matches[0]._id; });
+      results.forEach((r, i) => {
+        const scored = r.matches.map(m => ({ id: m._id, score: teamMatchScore(rowInfo[i], m) }));
+        scored.forEach(x => { nextScores[`${i}:${x.id}`] = x.score; });
+        const byId = new Map(scored.map(x => [x.id, x.score]));
+        r.matches.sort((a, b) => (byId.get(b._id) ?? 0) - (byId.get(a._id) ?? 0));
+        const pick = pickAutoMatch(scored);
+        if (pick) initial[i] = pick;
+      });
+      // A team can only sit in one slot: if two rows auto-picked the same team, keep the closer one.
+      const owner = new Map<string, number>();
+      Object.entries(initial).forEach(([k, id]) => {
+        const i = Number(k);
+        const prev = owner.get(id!);
+        if (prev == null) { owner.set(id!, i); return; }
+        const keep = (nextScores[`${i}:${id}`] ?? 0) > (nextScores[`${prev}:${id}`] ?? 0) ? i : prev;
+        initial[keep === i ? prev : i] = null;
+        owner.set(id!, keep);
+      });
+      const matchedRows = results.filter(r => r.matches.length > 0).length;
+      setResponse({ ...res.data, results, matchedRows, unmatchedRows: results.length - matchedRows });
+      setScores(nextScores);
       setMarkedByRow(initial);
     } catch (err: any) {
       setSearchError(err?.response?.data?.error || 'Search failed');
     } finally {
       setSearching(false);
     }
-  }, [parsed, searching]);
+  }, [parsed, searching, guessedKeys]);
 
   const toggleMark = useCallback((rowIndex: number, teamId: string) => {
     setMarkedByRow(prev => ({ ...prev, [rowIndex]: prev[rowIndex] === teamId ? null : teamId }));
   }, []);
 
   const markedCount = useMemo(() => Object.values(markedByRow).filter(Boolean).length, [markedByRow]);
+  const keptCount = useMemo(
+    () => (addOnly ? new Set(Object.values(markedByRow).filter((id): id is string => !!id && alreadySelectedIds.has(id))).size : 0),
+    [addOnly, markedByRow, alreadySelectedIds]
+  );
 
   const missingRows = useMemo(
     () => (response ? response.results.map((r, i) => (r.matches.length === 0 ? i : -1)).filter(i => i >= 0) : []),
@@ -1544,7 +1710,7 @@ const BulkAddModal: React.FC<{
     }
     const made = new Map<string, Team>();
     [...(body.created || []), ...(body.updated || [])].forEach((t: any) => {
-      made.set(t.teamTag, { _id: t._id, teamFullName: t.teamFullName, teamTag: t.teamTag, logo: t.logo });
+      made.set(t.teamTag, { _id: t._id, teamFullName: t.teamFullName, teamTag: t.teamTag, logo: t.logo, teamFlag: t.teamFlag });
     });
     if (made.size) onTeamsCreated?.();
 
@@ -1563,33 +1729,46 @@ const BulkAddModal: React.FC<{
       return;
     }
     const marked: { team: Team; slot: number | null }[] = [];
+    const flagged: { team: Team; flag: string | null }[] = [];
     results.forEach((r, i) => {
       const team = marks[i] ? r.matches.find(m => m._id === marks[i]) : undefined;
-      if (team) marked.push({ team, slot: parsed[i]?.slot ?? null });
+      if (team) { marked.push({ team, slot: parsed[i]?.slot ?? null }); flagged.push({ team, flag: parsed[i]?.flag ?? null }); }
     });
+    const flagErrors = await applyFlags(flagged);
     if (marked.length) onApply(marked);
+    if (flagErrors.length) { setResponse({ ...response, results }); setMarkedByRow(marks); setCreateErrors(flagErrors); setApplied(true); return; }
     onClose();
-  }, [response, creating, missingRows, markedByRow, parsed, onApply, onClose, onTeamsCreated]);
+  }, [response, creating, missingRows, markedByRow, parsed, onApply, onClose, onTeamsCreated, applyFlags]);
 
-  const handleApply = useCallback(() => {
-    if (!response) return;
+  const handleApply = useCallback(async () => {
+    if (!response || settingFlags) return;
     const marked: { team: Team; slot: number | null }[] = [];
+    const flagged: { team: Team; flag: string | null }[] = [];
     response.results.forEach((r, i) => {
       const teamId = markedByRow[i];
       if (!teamId) return;
       const team = r.matches.find(m => m._id === teamId);
-      if (team) marked.push({ team, slot: parsed[i]?.slot ?? null });
+      if (team) { marked.push({ team, slot: parsed[i]?.slot ?? null }); flagged.push({ team, flag: parsed[i]?.flag ?? null }); }
     });
     if (marked.length === 0) return;
+    const flagErrors = await applyFlags(flagged);
     onApply(marked);
+    if (flagErrors.length) { setCreateErrors(flagErrors); setApplied(true); return; }
     onClose();
-  }, [response, markedByRow, parsed, onApply, onClose]);
+  }, [response, markedByRow, parsed, onApply, onClose, applyFlags, settingFlags]);
+
+  const flagCount = useMemo(
+    () => Object.entries(markedByRow).filter(([i, id]) => id && parsed[Number(i)]?.flag).length,
+    [markedByRow, parsed]
+  );
 
   return createPortal(
     <div className="gx-modal-overlay" onClick={onClose}>
       <div className="gx-modal-box" onClick={e => e.stopPropagation()}>
         <div className="gx-modal-hdr">
-          <span className="gx-disp" style={{ color: 'var(--gx-text)', fontSize: 15, fontWeight: 800, textTransform: 'uppercase' }}>Bulk add from CSV</span>
+          <span className="gx-disp" style={{ color: 'var(--gx-text)', fontSize: 15, fontWeight: 800, textTransform: 'uppercase' }}>
+            {addOnly ? `Update ${groupLabel || 'group'} from CSV` : 'Bulk add — slot list or CSV'}
+          </span>
           <button className="gx-close-btn" onClick={onClose} aria-label="Close"><FaTimes size={13} /></button>
         </div>
         <div className="gx-modal-body">
@@ -1619,22 +1798,45 @@ const BulkAddModal: React.FC<{
                   if (file) { e.preventDefault(); loadCsvFile(file); }
                 }}
                 rows={8}
-                placeholder={'slot,team_name,team_tag\n1,CYBERHERO,CH\n2,GEEKAY ESPORTS,Geekay\n…\n\n— or —\n\nteam_name,team_tag\nCYBERHERO,CH\nGEEKAY ESPORTS,Geekay\n…'}
+                placeholder={'Paste your slot list in ANY format, e.g.\n\nGROUP A\n1. Team Soul [SOUL]\n2️⃣ GodLike Esports - GOD\n#3 Orangutan | OG\n\n— or a CSV —\n\nslot,team_name,team_tag\n1,CYBERHERO,CH'}
                 className="gx-search gx-mono"
                 style={{ paddingLeft: 14, resize: 'vertical', minHeight: 140, lineHeight: 1.5, width: '100%' }}
               />
-              <span style={{ color: 'var(--gx-text-dim)', fontSize: 12, display: 'block', marginTop: 6 }}>
-                Either "slot,team_name,team_tag" or "team_name,team_tag" (no slot). Header row optional.
-              </span>
-              {warnings.length > 0 && (
+              {addOnly && (
+                <span style={{ color: 'var(--gx-text)', fontSize: 12, display: 'block', marginTop: 6 }}>
+                  Paste the whole list again. Teams already in this group stay exactly as they are; only new teams are added.
+                </span>
+              )}
+              {convertInfo ? (
+                <div style={{ fontSize: 12, marginTop: 8, color: 'var(--gx-text-dim)' }}>
+                  <span style={{ color: '#4ADE80' }}><FaMagic size={10} /> Converted {convertInfo.count} team{convertInfo.count === 1 ? '' : 's'} into CSV</span> — check it (you can edit it), then search.
+                  {' '}<button type="button" className="gx-bulk-find" onClick={undoConvert}>Undo</button>
+                  {' '}<button type="button" className="gx-bulk-find" onClick={copyCsv}><FaCopy size={9} /> {csvCopied ? 'Copied' : 'Copy CSV'}</button>
+                  {convertInfo.warnings.map((w, i) => <div key={i} style={{ marginTop: 3 }}>• {w}</div>)}
+                </div>
+              ) : (
+                <span style={{ color: 'var(--gx-text-dim)', fontSize: 12, display: 'block', marginTop: 6 }}>
+                  Any slot list works — "Smart convert" turns it into "slot,team_name,team_tag" CSV. A CSV (with or without slot) is used as is.
+                </span>
+              )}
+              {isCsv && warnings.length > 0 && (
                 <div style={{ color: 'var(--gx-red)', fontSize: 12, marginTop: 8 }}>{warnings.length} row(s) skipped — missing name/tag.</div>
               )}
               {searchError && <p style={{ color: 'var(--gx-red)', fontSize: 13, marginTop: 12 }}>{searchError}</p>}
-              <div style={{ display: 'flex', gap: 10, marginTop: 16 }}>
+              <div style={{ display: 'flex', gap: 10, marginTop: 16, flexWrap: 'wrap' }}>
                 <button className="gx-btn-ghost" onClick={onClose}>Cancel</button>
-                <button className="gx-btn-primary" disabled={parsed.length === 0 || searching} onClick={handleSearch}>
-                  {searching ? 'Searching…' : `Search ${parsed.length} row${parsed.length === 1 ? '' : 's'}`}
+                <button className="gx-btn-ghost" disabled={!csvText.trim()} onClick={smartConvert} title="Turn any slot list into CSV — runs in your browser, free">
+                  <FaMagic size={11} style={{ marginRight: 6 }} />Smart convert
                 </button>
+                {isCsv ? (
+                  <button className="gx-btn-primary" disabled={parsed.length === 0 || searching} onClick={handleSearch}>
+                    {searching ? 'Searching…' : `Find ${parsed.length} team${parsed.length === 1 ? '' : 's'}`}
+                  </button>
+                ) : (
+                  <button className="gx-btn-primary" disabled={!csvText.trim()} onClick={smartConvert}>
+                    <FaMagic size={11} style={{ marginRight: 6 }} />Convert to CSV
+                  </button>
+                )}
               </div>
             </>
           ) : (
@@ -1670,6 +1872,10 @@ const BulkAddModal: React.FC<{
                   <div key={i} className="gx-bulk-row">
                     <div className="gx-bulk-query gx-mono" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                       <span>{parsed[i]?.slot != null ? `S${parsed[i].slot} — ` : ''}{row.teamName} [{row.teamTag}]</span>
+                      {parsed[i]?.flag && (
+                        <img src={flagThumb(parsed[i].flag!)} alt={parsed[i].flag!.toUpperCase()} title={`Flag ${parsed[i].flag!.toUpperCase()} — set on this team when added`}
+                          width={20} height={14} style={{ width: 20, height: 14, objectFit: 'cover', border: '1px solid var(--gx-border, #24262B)' }} loading="lazy" decoding="async" />
+                      )}
                       {findRow !== i && (
                         <button type="button" className="gx-bulk-find" onClick={() => openFind(i, row.teamName)}>
                           <FaSearch size={9} /> {row.matches.length === 0 ? 'Search team' : 'Search other'}
@@ -1696,6 +1902,7 @@ const BulkAddModal: React.FC<{
                             {t.logo
                               ? <img src={t.logo} alt="" className="gx-card-logo" style={{ width: 28, height: 28 }} />
                               : <div className="gx-card-logo-placeholder" style={{ width: 28, height: 28 }}>{t.teamTag?.slice(0, 2)}</div>}
+                            <TeamFlag flag={t.teamFlag} size={12} />
                             <span style={{ color: 'var(--gx-text)', fontSize: 13 }}>{t.teamFullName}</span>
                             <span className="gx-mono" style={{ color: 'var(--gx-red)', fontSize: 11 }}>[{t.teamTag}]</span>
                             {alreadySelectedIds.has(t._id) && <span style={{ marginLeft: 'auto', color: 'var(--gx-text-dim)', fontSize: 10 }}>already in group</span>}
@@ -1721,9 +1928,20 @@ const BulkAddModal: React.FC<{
                             {m.logo
                               ? <img src={m.logo} alt="" className="gx-card-logo" style={{ width: 28, height: 28 }} />
                               : <div className="gx-card-logo-placeholder" style={{ width: 28, height: 28 }}>{m.teamTag?.slice(0, 2)}</div>}
+                            <TeamFlag flag={m.teamFlag} size={12} />
                             <span style={{ color: 'var(--gx-text)', fontSize: 13 }}>{m.teamFullName}</span>
                             <span className="gx-mono" style={{ color: 'var(--gx-red)', fontSize: 11 }}>[{m.teamTag}]</span>
-                            {alreadySelectedIds.has(m._id) && <span style={{ marginLeft: 'auto', color: 'var(--gx-text-dim)', fontSize: 10 }}>already in group</span>}
+                            {scores[`${i}:${m._id}`] != null && (
+                              <span className="gx-mono" title="How closely this team matches the pasted name/tag"
+                                style={{ fontSize: 10, color: scores[`${i}:${m._id}`] >= 0.82 ? '#4ADE80' : scores[`${i}:${m._id}`] >= 0.6 ? '#FACC15' : 'var(--gx-text-dim)' }}>
+                                {Math.round(scores[`${i}:${m._id}`] * 100)}%
+                              </span>
+                            )}
+                            {alreadySelectedIds.has(m._id) && (
+                              <span style={{ marginLeft: 'auto', color: 'var(--gx-text-dim)', fontSize: 10 }}>
+                                {addOnly ? 'already in group — kept as is' : 'already in group'}
+                              </span>
+                            )}
                           </div>
                         ))}
                         {row.truncated && (
@@ -1735,29 +1953,47 @@ const BulkAddModal: React.FC<{
                 ); })}
               </div>
               <p style={{ color: 'var(--gx-text-dim)', fontSize: 11, marginTop: 10 }}>
-                Conflicting slot numbers will be auto-adjusted — reviewable on the next step.
+                {addOnly
+                  ? 'Teams already in the group keep their slot. A new team whose slot is taken gets the next free slot — reviewable on the next step.'
+                  : 'Conflicting slot numbers will be auto-adjusted — reviewable on the next step.'}
+                {' '}Green % = confident match (ticked for you); check yellow ones.
               </p>
               {missingRows.length > 0 && (
                 <p style={{ color: 'var(--gx-text-dim)', fontSize: 11, marginTop: 6 }}>
                   {missingRows.length} team{missingRows.length === 1 ? ' is' : 's are'} not in your teams yet. "Create missing" makes {missingRows.length === 1 ? 'it' : 'them'} with the default logo and one placeholder player (edit on the Teams page later), then adds {missingRows.length === 1 ? 'it' : 'them'} with the marked teams.
                 </p>
               )}
+              {flagCount > 0 && !applied && (
+                <p style={{ color: 'var(--gx-text-dim)', fontSize: 11, marginTop: 6 }}>
+                  {flagCount} marked team{flagCount === 1 ? '' : 's'} get{flagCount === 1 ? 's' : ''} the pasted flag — saved on the team itself (Teams page and its matches too).
+                </p>
+              )}
+              {settingFlags && <p style={{ color: 'var(--gx-text-dim)', fontSize: 12, marginTop: 6 }}><FaSpinner size={10} className="gx-spin" /> Setting flags…</p>}
               {createErrors.length > 0 && (
                 <div style={{ color: 'var(--gx-red)', fontSize: 12, marginTop: 8 }}>
+                  {applied && <div style={{ color: 'var(--gx-text)' }}>Teams were added. These flags were not saved:</div>}
                   {createErrors.map((e, i) => <div key={i}>{e}</div>)}
                 </div>
               )}
+              {applied ? (
+              <div style={{ display: 'flex', gap: 10, marginTop: 14, flexWrap: 'wrap' }}>
+                <button className="gx-btn-primary" onClick={onClose}>Close</button>
+              </div>
+              ) : (
               <div style={{ display: 'flex', gap: 10, marginTop: 14, flexWrap: 'wrap' }}>
                 <button className="gx-btn-ghost" onClick={onClose}>Cancel</button>
                 {missingRows.length > 0 && (
-                  <button className="gx-btn-primary" disabled={creating} onClick={handleCreateMissing}>
+                  <button className="gx-btn-primary" disabled={creating || settingFlags} onClick={handleCreateMissing}>
                     {creating ? <><FaSpinner size={11} className="gx-spin" /> Creating…</> : <><FaPlus size={11} /> Create {missingRows.length} missing &amp; add{markedCount ? ` (+${markedCount} marked)` : ''}</>}
                   </button>
                 )}
-                <button className="gx-btn-primary" disabled={markedCount === 0} onClick={handleApply}>
-                  Add {markedCount} marked team{markedCount === 1 ? '' : 's'}
+                <button className="gx-btn-primary" disabled={markedCount === 0 || settingFlags} onClick={handleApply}>
+                  {addOnly
+                    ? `Add ${markedCount - keptCount} new team${markedCount - keptCount === 1 ? '' : 's'}${keptCount ? ` · ${keptCount} already in group` : ''}`
+                    : `Add ${markedCount} marked team${markedCount === 1 ? '' : 's'}`}
                 </button>
               </div>
+              )}
             </>
           )}
         </div>
@@ -1782,7 +2018,9 @@ const Group = React.forwardRef<GroupRef, GroupProps>(({ onSelectionChange }, ref
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set());
   const [activeStep, setActiveStep]   = useState<1 | 2 | 3>(1);
   const [mobileShowGroups, setMobileShowGroups] = useState(false);
-  const [showBulkModal, setShowBulkModal] = useState(false);
+  // 'add' = normal Bulk add; 'update' = Update-from-CSV on a saved group (add-only).
+  const [showBulkModal, setShowBulkModal] = useState<false | 'add' | 'update'>(false);
+  const [bulkNotice, setBulkNotice] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const submittingRef = useRef(false); // synchronous guard, closes the double-click race that state alone can't
   const [groupSearchTerm, setGroupSearchTerm] = useState("");
@@ -1883,6 +2121,7 @@ const Group = React.forwardRef<GroupRef, GroupProps>(({ onSelectionChange }, ref
         teamFullName: team.teamFullName,
         teamTag: team.teamTag,
         logo: team.logo,
+        teamFlag: team.teamFlag,
       }));
       setTeams(teamList);
     } catch (err: any) {
@@ -1918,6 +2157,7 @@ const Group = React.forwardRef<GroupRef, GroupProps>(({ onSelectionChange }, ref
           teamFullName: t.teamFullName,
           teamTag: t.teamTag,
           logo: t.logo,
+          teamFlag: t.teamFlag,
         }));
         setTeams(list);
         if (!q) setCache(teamsListCacheKey(), { teams: res.data.teams, total: res.data.total }, 'session');
@@ -1939,6 +2179,7 @@ const Group = React.forwardRef<GroupRef, GroupProps>(({ onSelectionChange }, ref
     setSearchTerm("");
     setActiveStep(1);
     setShowBulkModal(false);
+    setBulkNotice(null);
   };
 
   // Auto-increment: newly selected teams get the next free slot number.
@@ -1962,12 +2203,25 @@ const Group = React.forwardRef<GroupRef, GroupProps>(({ onSelectionChange }, ref
   // the next free slot instead of overwriting that team's assignment; a
   // slot-less row gets the next free slot in sequence. Re-marking a team
   // already selected updates its slot instead of duplicating the entry.
-  const handleBulkApply = useCallback((marked: { team: Team; slot: number | null }[]) => {
+  //
+  // addOnly (Update from CSV on an existing group): a team already in the
+  // group is left exactly as it is — same slot — and only new teams are
+  // added; teams missing from the pasted CSV stay in the group.
+  const handleBulkApply = useCallback((marked: { team: Team; slot: number | null }[], addOnly = false) => {
     setSelectedTeamsCache(prevCache => {
       const next = new Map(prevCache);
       marked.forEach(m => next.set(m.team._id, m.team));
       return next;
     });
+    if (addOnly) {
+      const present = new Set(selectedTeams.map(t => t.teamId));
+      const fresh = new Set(marked.filter(m => !present.has(m.team._id)).map(m => m.team._id));
+      const kept = new Set(marked.filter(m => present.has(m.team._id)).map(m => m.team._id));
+      setBulkNotice(fresh.size
+        ? `Added ${fresh.size} new team${fresh.size === 1 ? '' : 's'} · ${kept.size} already in group (unchanged). Check the slots, then press Update group.`
+        : `No new teams — all ${kept.size} were already in this group. Nothing changed.`);
+      if (fresh.size) setActiveStep(2);
+    }
     setSelectedTeams(prev => {
       const byTeamId = new Map(prev.map(t => [t.teamId, t]));
       const usedSlots = new Set(prev.map(t => t.slot).filter((n): n is number => n != null));
@@ -1975,6 +2229,7 @@ const Group = React.forwardRef<GroupRef, GroupProps>(({ onSelectionChange }, ref
       const takeNextFree = () => { while (usedSlots.has(nextAuto)) nextAuto++; return nextAuto; };
       for (const m of marked) {
         const existing = byTeamId.get(m.team._id);
+        if (addOnly && existing) continue;
         if (existing?.slot != null) usedSlots.delete(existing.slot); // free its old slot before recomputing
         let slot = m.slot;
         if (slot == null || usedSlots.has(slot)) slot = takeNextFree();
@@ -1983,7 +2238,7 @@ const Group = React.forwardRef<GroupRef, GroupProps>(({ onSelectionChange }, ref
       }
       return Array.from(byTeamId.values());
     });
-  }, []);
+  }, [selectedTeams]);
 
   // toggleTeam by id only — used where we already know the team isn't in
   // hand (e.g. removing from the slot list / chip bar), so fall back to
@@ -2012,7 +2267,15 @@ const Group = React.forwardRef<GroupRef, GroupProps>(({ onSelectionChange }, ref
     setActiveStep(1);
     setShowForm(true);
     setMobileShowGroups(false);
+    setBulkNotice(null);
   }, []);
+
+  // Group card → "Update from CSV": open that group for editing with the
+  // paste box already up in add-only mode.
+  const openUpdateFromCsv = useCallback((group: Group) => {
+    openFormForEditGroup(group);
+    setShowBulkModal('update');
+  }, [openFormForEditGroup]);
 
   const handleSubmit = async () => {
     if (submittingRef.current) return; // hard stop against rapid double-clicks
@@ -2141,6 +2404,14 @@ const Group = React.forwardRef<GroupRef, GroupProps>(({ onSelectionChange }, ref
           </button>
         </div>
 
+        {bulkNotice && (
+          <div className="gx-mono" style={{ margin: '8px 16px 0', padding: '8px 12px', fontSize: 12, color: 'var(--gx-text)', border: '1px solid rgba(74,222,128,0.4)', borderRadius: 6, display: 'flex', gap: 10, alignItems: 'center' }}>
+            <FaCheck size={10} color="#4ADE80" />
+            <span style={{ flex: 1 }}>{bulkNotice}</span>
+            <button type="button" className="gx-close-btn" onClick={() => setBulkNotice(null)} aria-label="Dismiss"><FaTimes size={10} /></button>
+          </div>
+        )}
+
         {/* ── Body ── */}
         <div className={`gx-body${mobileShowGroups ? ' show-groups' : ''}`}>
 
@@ -2162,8 +2433,8 @@ const Group = React.forwardRef<GroupRef, GroupProps>(({ onSelectionChange }, ref
                       />
                       {teamSearchLoading && <FaSpinner className="gx-search-spin gx-spin" size={11} />}
                     </div>
-                    <button className="gx-btn-ghost gx-bulk-btn" onClick={() => setShowBulkModal(true)}>
-                      <FaPaste size={12} /> Bulk add
+                    <button className="gx-btn-ghost gx-bulk-btn" onClick={() => setShowBulkModal('add')} title="Paste a slot list in any format, or a CSV">
+                      <FaPaste size={12} /> Paste slot list
                     </button>
                     <button className="gx-btn-ghost gx-bulk-btn" onClick={() => setTeamEditor({ teamId: null })} title="Create a full team (logo, flag, players, photos) and add it to this group">
                       <FaPlus size={11} /> New team
@@ -2335,6 +2606,7 @@ const Group = React.forwardRef<GroupRef, GroupProps>(({ onSelectionChange }, ref
                   isExpanded={expandedGroups.has(group._id)}
                   onToggleExpand={toggleExpand}
                   onEdit={openFormForEditGroup}
+                  onUpdateCsv={openUpdateFromCsv}
                   onDelete={handleDeleteGroup}
                   codes={editCodes.codes}
                   onEditTeam={openTeamEditor}
@@ -2352,7 +2624,7 @@ const Group = React.forwardRef<GroupRef, GroupProps>(({ onSelectionChange }, ref
             teamId={teamEditor.teamId}
             onClose={() => setTeamEditor(null)}
             onSaved={(t, isNew) => {
-              const lite: Team = { _id: t._id, teamFullName: t.teamFullName, teamTag: t.teamTag, logo: t.logo };
+              const lite: Team = { _id: t._id, teamFullName: t.teamFullName, teamTag: t.teamTag, logo: t.logo, teamFlag: t.teamFlag };
               setTeams(prev => (isNew ? [lite, ...prev] : prev.map(x => (x._id === t._id ? { ...x, ...lite } : x))));
               setSelectedTeamsCache(prev => new Map(prev).set(t._id, lite));
               setGroups(prev => prev.map(g => ({
@@ -2370,9 +2642,20 @@ const Group = React.forwardRef<GroupRef, GroupProps>(({ onSelectionChange }, ref
       {showBulkModal && (
         <BulkAddModal
           onClose={() => setShowBulkModal(false)}
-          onApply={handleBulkApply}
+          onApply={marked => handleBulkApply(marked, showBulkModal === 'update')}
           alreadySelectedIds={alreadySelectedIds}
           onTeamsCreated={() => removeCache(teamsListCacheKey(), 'session')}
+          addOnly={showBulkModal === 'update'}
+          groupLabel={groupName}
+          onGroupNameDetected={name => { if (!editingGroupId && !groupName.trim()) setGroupName(name); }}
+          onFlagsSet={flags => {
+            // Show the new flags right away in the team list, picked teams and every group.
+            const patch = <T extends Team | undefined>(t: T): T => (t && flags[t._id] ? { ...t, teamFlag: flags[t._id] } : t);
+            setTeams(prev => prev.map(t => patch(t)));
+            setSelectedTeamsCache(prev => { const next = new Map(prev); next.forEach((t, id) => next.set(id, patch(t))); return next; });
+            setGroups(prev => prev.map(g => ({ ...g, slots: (g.slots || []).map(sl => (sl.team && flags[sl.team._id] ? { ...sl, team: patch(sl.team) } : sl)) })));
+            removeCache(GROUPS_CACHE_KEY, 'session');
+          }}
         />
       )}
     </>

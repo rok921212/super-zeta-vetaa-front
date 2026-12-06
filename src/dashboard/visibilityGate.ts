@@ -56,7 +56,7 @@ function gatedCaf(id: number): void {
   else nativeCaf!(id);
 }
 
-export function isOverlayPath(pathname: string = typeof location !== 'undefined' ? location.pathname : ''): boolean {
+export function isOverlayPath(pathname: string = typeof window !== 'undefined' ? window.location.pathname : ''): boolean {
   return pathname.startsWith('/public/') || pathname.startsWith('/o/');
 }
 

@@ -51,3 +51,34 @@ describe('computeDeadTeamList', () => {
     }
   });
 });
+
+describe('dead team rank (alerts showed #0)', () => {
+  const t = (id: string, dead: boolean, rank = 0) => ({ teamId: id, teamTag: id, teamName: id, teamLogo: '', placePoints: 0, rank,
+    players: [{ uId: id + '1', liveState: dead ? 5 : 0, bHasDied: dead }] });
+
+  test('rank 0 at the wipe falls back to teams still in the game', () => {
+    const ref = { current: newDeathTracker() };
+    const list = computeDeadTeamList('m1', [t('a', true), t('b', false), t('c', false), t('d', false)], ref);
+    expect(list[0].rank).toBe(4);
+    const list2 = computeDeadTeamList('m1', [t('a', true), t('b', true), t('c', false), t('d', false)], ref);
+    expect(list2.find(e => e.teamTag === 'b')!.rank).toBe(3);
+  });
+
+  test('the game rank replaces the fallback once it arrives', () => {
+    const ref = { current: newDeathTracker() };
+    computeDeadTeamList('m1', [t('a', true), t('b', false), t('c', false)], ref);
+    const list = computeDeadTeamList('m1', [t('a', true, 14), t('b', false), t('c', false)], ref);
+    expect(list[0].rank).toBe(14);
+  });
+
+  test('a real game rank at the wipe is kept', () => {
+    const ref = { current: newDeathTracker() };
+    expect(computeDeadTeamList('m1', [t('a', true, 9), t('b', false)], ref)[0].rank).toBe(9);
+  });
+
+  test('teams wiped in the same payload share the placement', () => {
+    const ref = { current: newDeathTracker() };
+    const list = computeDeadTeamList('m1', [t('a', true), t('b', true), t('c', false)], ref);
+    expect(list.map(e => e.rank)).toEqual([3, 3]);
+  });
+});

@@ -1,4 +1,4 @@
-// Team logo that fades to the team's flag and back every 3 s (global, synced
+// Team logo that fades to the team's flag and back every N s (SWITCH FLAGS seconds, default 5; global, synced
 // clock — see hooks/logoFlagSwitch.ts). Drop-in for the plain team-logo
 // <img>/<image> every theme used to render: all other props pass straight
 // through to the single element, so sizing/classes are unchanged. Teams
