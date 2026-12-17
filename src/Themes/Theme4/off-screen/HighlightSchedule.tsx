@@ -2,7 +2,7 @@ import React, { useMemo, useRef } from 'react';
 import { motion } from 'framer-motion';
 import { computeMatchStandings } from '../../shared/hooks/officialStandings';
 import { TeamLogo } from '../../shared/components/TeamLogo';
-import { useScheduleBoxSize, fitGrid, gridStyle, FloatingScheduleControls } from '../../shared/scheduleBox';
+import { useScheduleBoxSize, fillGrid, fillGridStyle, FillCell, FloatingScheduleControls } from '../../shared/scheduleBox';
 
 interface Tournament {
   _id: string;
@@ -40,6 +40,9 @@ interface MatchCardProps {
   index: number;
   primary: string;
   secondary: string;
+  /** Layout size inside a typed W×H box (default CARD_W×CARD_H). */
+  w?: number;
+  h?: number;
 }
 
 const CARD_W = 528;
@@ -78,7 +81,7 @@ const matchNumber = (m: Match) => m.matchNo || m._matchNo;
 
 // Module level on purpose: defined inside the view, every data update would
 // remount the cards and replay their entrance animations.
-const MatchCard: React.FC<MatchCardProps> = ({ match, index, primary, secondary }) => {
+const MatchCard: React.FC<MatchCardProps> = ({ match, index, primary, secondary, w = CARD_W, h = CARD_H }) => {
   const winner = useMemo(() => computeMatchStandings({ teams: match.teams }).find((t) => t.wwcd), [match.teams]);
 
   const accent = `linear-gradient(120deg, ${primary}, ${secondary})`;
@@ -89,7 +92,7 @@ const MatchCard: React.FC<MatchCardProps> = ({ match, index, primary, secondary 
   return (
     <motion.div
       className="relative flex-none overflow-hidden rounded-[10px] text-white"
-      style={{ width: CARD_W, height: CARD_H, background: '#0b0d12' }}
+      style={{ width: w, height: h, background: '#0b0d12' }}
       initial={{ opacity: 0, y: 28, scale: 0.97 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
       transition={{ delay: index * 0.08, duration: 0.45, ease: 'easeOut' }}
@@ -159,7 +162,7 @@ const MatchCard: React.FC<MatchCardProps> = ({ match, index, primary, secondary 
             className="absolute top-0 bottom-0 w-[110px] pointer-events-none"
             style={{ left: -160, skewX: -18, background: 'linear-gradient(90deg, transparent, rgba(255,255,255,0.3), transparent)' }}
             initial={{ x: 0 }}
-            animate={{ x: CARD_W + 320 }}
+            animate={{ x: w + 320 }}
             transition={{ delay: index * 0.08 + 0.5, duration: 0.9, ease: 'easeInOut' }}
           />
         </>
@@ -227,20 +230,26 @@ const HighlightSchedule: React.FC<ScheduleProps> = ({ tournament, round, matches
   // it shrinks as a whole to keep every match on screen.
   const rowWidth = sortedMatches.length * CARD_W + Math.max(sortedMatches.length - 1, 0) * GAP;
   const scale = Math.min(1, (STAGE_W - EDGE * 2) / Math.max(rowWidth, 1));
-  // A W×H box typed under the canvas: the row wraps onto as many rows as
-  // makes the cards biggest, then scales (up or down) to fill the box.
-  const fit = box && sortedMatches.length ? fitGrid(sortedMatches.length, CARD_W, CARD_H, GAP, box, 'horizontal') : null;
+  // A W×H box typed under the canvas is the row's real size: it wraps and
+  // the cards stretch to fill exactly W×H (shared fillGrid).
+  const fit = box && sortedMatches.length ? fillGrid(sortedMatches.length, CARD_W, CARD_H, GAP, box, 'horizontal') : null;
 
   return (
     <div ref={canvasRef} className="w-[1920px] h-[1080px] relative overflow-hidden flex items-center justify-center">
       <div
         className={fit ? '' : 'flex flex-none'}
         style={fit
-          ? { ...gridStyle(fit, CARD_W, CARD_H, GAP, 'horizontal'), flex: 'none', transform: `scale(${fit.scale})` }
+          ? fillGridStyle(fit, 'horizontal')
           : { width: rowWidth, gap: GAP, transform: `scale(${scale})` }}
       >
         {sortedMatches.map((match, index) => (
-          <MatchCard key={match._id} match={match} index={index} primary={primary} secondary={secondary} />
+          fit ? (
+            <FillCell key={match._id} fit={fit}>
+              <MatchCard match={match} index={index} primary={primary} secondary={secondary} w={fit.innerW} h={fit.innerH} />
+            </FillCell>
+          ) : (
+            <MatchCard key={match._id} match={match} index={index} primary={primary} secondary={secondary} />
+          )
         ))}
       </div>
 

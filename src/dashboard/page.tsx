@@ -13,6 +13,7 @@ import { stopAllPolling } from "./isPolling.tsx";
 import { socket } from "./socket"; // socket instance
 import { setCache, getCache, removeCache } from "./cache"; // caching utils
 import { LogoFramesList, useLogoFrames, type LogoFrames } from './useLogoFrames';
+import HelperNavButton from '../onboarding/HelperNavButton';
 
 interface TournamentFormState {
   tournamentName: string;
@@ -218,6 +219,7 @@ const TopNav = memo(({ user, onLogout }: { user: any; onLogout: () => void }) =>
               {link.icon} {link.label}
             </button>
           ))}
+          <HelperNavButton className="db-nav-link" />
         </div>
 
         <div className="db-nav-right">
@@ -247,6 +249,11 @@ const TopNav = memo(({ user, onLogout }: { user: any; onLogout: () => void }) =>
             {link.icon} {link.label}
           </button>
         ))}
+        <HelperNavButton
+          className="db-nav-link"
+          style={{ justifyContent: 'flex-start', padding: '12px 8px', borderBottom: 'none' }}
+          onAfterClick={() => setOpen(false)}
+        />
       </div>
     </nav>
   );
@@ -779,7 +786,7 @@ const Dashboard: React.FC = () => {
             </h1>
             <p style={{ color: '#93959C', fontSize: 14, maxWidth: 480 }}>{t('dashboard.page.subtitle')}</p>
           </div>
-          <button className="db-btn-primary" onClick={() => setShowForm(true)}>
+          <button className="db-btn-primary" data-onboarding="add-tournament" onClick={() => setShowForm(true)}>
             <FaPlus size={12} /> {t('dashboard.page.addTournament')}
           </button>
         </div>

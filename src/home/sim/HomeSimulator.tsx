@@ -141,7 +141,7 @@ const HomeSimulator: React.FC<{ text: Text }> = ({ text }) => {
   // Views a visitor may pick on this theme (the admin can narrow the list).
   const allowed = useMemo(() => new Set(showcase?.views?.length ? showcase.views : []), [showcase]);
   const groups = useMemo(
-    () => VIEW_GROUPS
+    () => VIEW_GROUPS.filter((g) => g.id !== 'manual') // manual views need the live controller
       .map((g) => ({ ...g, views: g.views.filter((v) => viewOnTheme(v, theme) && (!allowed.size || allowed.has(v.key))) }))
       .filter((g) => g.views.length),
     [theme, allowed],

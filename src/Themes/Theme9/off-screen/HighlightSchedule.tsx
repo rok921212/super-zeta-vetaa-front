@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState, createContext, useContext } from 'react';
 import { isWinningPlacement } from '../../shared/hooks/officialStandings';
 import { TeamLogo } from '../../shared/components/TeamLogo';
-import { useScheduleBoxSize, fitScale, ScheduleSizeInputs } from '../../shared/scheduleBox';
+import { useScheduleBoxSize, ScheduleSizeInputs, type ScheduleBoxSize } from '../../shared/scheduleBox';
 
 /* FOREST — Highlight Schedule (corner widget, 1920×1080, ≤ 6 matches).
    Data handling unchanged: matches + matchDatas zipped by index, optional
@@ -126,7 +126,6 @@ const MAX_MATCHES = 6;
 const CARD_W = 292;
 const CARD_H = 152;
 const MAP_H = 58;
-const BODY_H = CARD_H - MAP_H;
 const GAP = 14;
 const MARGIN = 40;
 const NUM_W = 96;
@@ -463,7 +462,7 @@ const MapBand: React.FC<{ map?: string }> = ({ map }) => {
 };
 
 /* -------------------- One match card (a plain rectangle) -------------------- */
-const MatchCard: React.FC<{ v: View; order: number; isNext: boolean; layout: Layout; run: number }> = ({ v, order, isNext, layout, run }) => {
+const MatchCard: React.FC<{ v: View; order: number; isNext: boolean; layout: Layout; run: number; w?: number; h?: number }> = ({ v, order, isNext, layout, run, w = CARD_W, h = CARD_H }) => {
   const { pal } = useContext(ForestCtx);
   const t = cardT(order);
   const s1 = useAfter(t[0], run);
@@ -479,10 +478,10 @@ const MatchCard: React.FC<{ v: View; order: number; isNext: boolean; layout: Lay
   const dir: Dir = layout === 'vertical' ? 'fromLeft' : 'up';
 
   return (
-    <div style={{ position: 'relative', width: CARD_W, height: CARD_H, flex: 'none', filter: 'drop-shadow(0 10px 22px rgba(0,0,0,.42))', zIndex: 2 }}>
+    <div style={{ position: 'relative', width: w, height: h, flex: 'none', filter: 'drop-shadow(0 10px 22px rgba(0,0,0,.42))', zIndex: 2 }}>
       <div style={{ position: 'absolute', inset: 0, overflow: 'hidden', fontFamily: FONT, fontWeight: 700, lineHeight: 1 }}>
         {/* 1 — grove: match number + map */}
-        <Reveal open={s1} dir={dir} w={CARD_W} h={CARD_H} fringe="M">
+        <Reveal open={s1} dir={dir} w={w} h={h} fringe="M">
           <div
             style={{
               position: 'absolute',
@@ -505,14 +504,14 @@ const MatchCard: React.FC<{ v: View; order: number; isNext: boolean; layout: Lay
           </div>
         </Reveal>
         {/* 2 — canopy */}
-        <Reveal open={s2} dir={dir} w={CARD_W} h={CARD_H} fringe="S">
+        <Reveal open={s2} dir={dir} w={w} h={h} fringe="S">
           <div style={{ position: 'absolute', inset: 0, background: `${GRAIN}, linear-gradient(125deg, ${pal.canopy[0]}, ${pal.canopy[1]} 45%, ${pal.canopy[2]})` }} />
         </Reveal>
         {/* 3 — the card */}
-        <Reveal open={s3} dir={dir} w={CARD_W} h={CARD_H} fringe="P">
+        <Reveal open={s3} dir={dir} w={w} h={h} fringe="P">
           <div style={{ position: 'absolute', inset: 0, background: `${GRAIN}, linear-gradient(180deg, ${pal.black[0]}, ${pal.black[1]})` }}>
             {/* map band */}
-            <div style={{ position: 'absolute', left: 0, top: 0, width: CARD_W, height: MAP_H }}>
+            <div style={{ position: 'absolute', left: 0, top: 0, width: w, height: MAP_H }}>
               <MapBand map={v.map} />
               <div style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: NUM_W, background: active ? `linear-gradient(150deg, ${pal.canopy[0]}, ${pal.canopy[1]})` : 'rgba(255,255,255,.08)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
                 <span style={{ fontSize: 11, letterSpacing: '0.14em', color: active ? pal.label : 'rgba(255,255,255,.55)', writingMode: 'vertical-rl', transform: 'rotate(180deg)' }}>MATCH</span>
@@ -523,7 +522,7 @@ const MatchCard: React.FC<{ v: View; order: number; isNext: boolean; layout: Lay
             </div>
 
             {/* body */}
-            <div style={{ position: 'absolute', left: 0, top: MAP_H, width: CARD_W, height: BODY_H, display: 'flex', alignItems: 'stretch' }}>
+            <div style={{ position: 'absolute', left: 0, top: MAP_H, width: w, height: h - MAP_H, display: 'flex', alignItems: 'stretch' }}>
               <div
                 style={{
                   flex: 1,
@@ -599,20 +598,33 @@ const MatchCard: React.FC<{ v: View; order: number; isNext: boolean; layout: Lay
    is clipped to the box, so it never leaves it. */
 const PAD = 12; // box padding round the cards
 const CH = 38; // vine channel width (inside the box)
-const boxSize = (layout: Layout, n: number) => {
-  const run = n * (layout === 'vertical' ? CARD_H : CARD_W) + Math.max(0, n - 1) * GAP;
-  return layout === 'vertical' ? { w: PAD + CARD_W + CH + PAD / 2, h: PAD * 2 + run } : { w: PAD * 2 + run, h: PAD / 2 + CH + CARD_H + PAD };
+const boxSize = (layout: Layout, n: number, cw = CARD_W, ch = CARD_H) => {
+  const run = n * (layout === 'vertical' ? ch : cw) + Math.max(0, n - 1) * GAP;
+  return layout === 'vertical' ? { w: PAD + cw + CH + PAD / 2, h: PAD * 2 + run } : { w: PAD * 2 + run, h: PAD / 2 + CH + ch + PAD };
+};
+
+/** Card size (layout px) + scale so the whole framed box is exactly the typed
+ *  W×H: the cards stretch to the new width / height; k keeps text sane. */
+const cardsForBox = (layout: Layout, n: number, box: ScheduleBoxSize) => {
+  const count = Math.max(1, n);
+  const solve = (W: number, H: number) => layout === 'vertical'
+    ? { cw: W - PAD * 1.5 - CH, ch: (H - PAD * 2 - (count - 1) * GAP) / count }
+    : { cw: (W - PAD * 2 - (count - 1) * GAP) / count, ch: H - PAD * 1.5 - CH };
+  const raw = solve(box.w, box.h);
+  const k = Math.max(0.2, Math.min(raw.cw / CARD_W, raw.ch / CARD_H));
+  const { cw, ch } = solve(box.w / k, box.h / k);
+  return { k, cw: Math.max(80, cw), ch: Math.max(MAP_H + 30, ch) };
 };
 
 type Pt = [number, number];
-const innerVine = (layout: Layout, n: number) => {
-  const { w, h } = boxSize(layout, n);
+const innerVine = (layout: Layout, n: number, cw = CARD_W, ch = CARD_H) => {
+  const { w, h } = boxSize(layout, n, cw, ch);
   const len = layout === 'vertical' ? h : w;
   const N = Math.max(6, Math.round(len / 46));
   const pts: Pt[] = Array.from({ length: N + 1 }, (_, i) => {
     const u = i / N;
     const off = i % 2 === 0 ? 8 : -8;
-    return layout === 'vertical' ? [PAD + CARD_W + CH / 2 + off, -10 + (h + 20) * u] : [-10 + (w + 20) * u, PAD / 2 + CH / 2 + off];
+    return layout === 'vertical' ? [PAD + cw + CH / 2 + off, -10 + (h + 20) * u] : [-10 + (w + 20) * u, PAD / 2 + CH / 2 + off];
   });
   const f = (x: number) => x.toFixed(1);
   const segs = pts.slice(0, -1).map((_, i) => {
@@ -639,10 +651,10 @@ const innerVine = (layout: Layout, n: number) => {
   return { segs, leaves, n: N, w, h };
 };
 
-const InnerVine: React.FC<{ layout: Layout; count: number; run: number }> = ({ layout, count, run }) => {
+const InnerVine: React.FC<{ layout: Layout; count: number; run: number; cw: number; ch: number }> = ({ layout, count, run, cw, ch }) => {
   const { pal, gid } = useContext(ForestCtx);
   const on = useAfter(T_FIRST + S(200), run);
-  const v = useMemo(() => innerVine(layout, count), [layout, count]);
+  const v = useMemo(() => innerVine(layout, count, cw, ch), [layout, count, cw, ch]);
   const total = cardT(count - 1)[2] - T_FIRST; // grows alongside the cards
   const seg = total / v.n;
   return (
@@ -664,10 +676,10 @@ const InnerVine: React.FC<{ layout: Layout; count: number; run: number }> = ({ l
 };
 
 /** the box: a plain sharp rectangle that wipes open before the cards */
-const ScheduleBox: React.FC<{ layout: Layout; count: number; run: number; children: React.ReactNode }> = ({ layout, count, run, children }) => {
+const ScheduleBox: React.FC<{ layout: Layout; count: number; run: number; cw?: number; ch?: number; children: React.ReactNode }> = ({ layout, count, run, cw = CARD_W, ch = CARD_H, children }) => {
   const { pal } = useContext(ForestCtx);
   const open = useAfter(S(40), run);
-  const { w, h } = boxSize(layout, count);
+  const { w, h } = boxSize(layout, count, cw, ch);
   const pos: React.CSSProperties = layout === 'vertical' ? { left: MARGIN, top: MARGIN } : { left: MARGIN, bottom: MARGIN };
   return (
     <div
@@ -687,12 +699,12 @@ const ScheduleBox: React.FC<{ layout: Layout; count: number; run: number; childr
         <div
           style={{
             position: 'absolute',
-            ...(layout === 'vertical' ? { left: PAD + CARD_W, top: 0, bottom: 0, width: CH + PAD / 2 } : { left: 0, right: 0, top: 0, height: PAD / 2 + CH }),
+            ...(layout === 'vertical' ? { left: PAD + cw, top: 0, bottom: 0, width: CH + PAD / 2 } : { left: 0, right: 0, top: 0, height: PAD / 2 + CH }),
             background: `linear-gradient(${layout === 'vertical' ? 90 : 180}deg, ${pal.canopy[2]}, ${pal.black[1]})`,
             opacity: 0.55,
           }}
         />
-        <InnerVine layout={layout} count={count} run={run} />
+        <InnerVine layout={layout} count={count} run={run} cw={cw} ch={ch} />
         <div
           style={{
             position: 'absolute',
@@ -793,6 +805,8 @@ const HighlightSchedule: React.FC<ScheduleProps> = ({ tournament, round, matches
   const ctx = useMemo(() => ({ pal, gid }), [pal, gid]);
 
   const n = views.length;
+  // A typed W×H box is the framed schedule's real size: cards stretch to it.
+  const sized = box && n ? cardsForBox(layout, n, box) : null;
 
   const btn: React.CSSProperties = {
     position: 'absolute',
@@ -816,15 +830,15 @@ const HighlightSchedule: React.FC<ScheduleProps> = ({ tournament, round, matches
         {(round || demo) && n > 0 && (
           <div
             key={`list-${run}-${layout}`}
-            style={box ? {
+            style={sized ? {
               position: 'absolute', inset: 0,
-              transform: `scale(${fitScale(boxSize(layout, n).w, boxSize(layout, n).h, box)})`,
+              transform: `scale(${sized.k})`,
               transformOrigin: layout === 'vertical' ? `${MARGIN}px ${MARGIN}px` : `${MARGIN}px calc(100% - ${MARGIN}px)`,
             } : undefined}
           >
-            <ScheduleBox layout={layout} count={n} run={run}>
+            <ScheduleBox layout={layout} count={n} run={run} cw={sized?.cw} ch={sized?.ch}>
               {views.map((v, i) => (
-                <MatchCard key={v.key} v={v} order={i} isNext={i === nextIndex} layout={layout} run={run} />
+                <MatchCard key={v.key} v={v} order={i} isNext={i === nextIndex} layout={layout} run={run} w={sized?.cw} h={sized?.ch} />
               ))}
             </ScheduleBox>
           </div>

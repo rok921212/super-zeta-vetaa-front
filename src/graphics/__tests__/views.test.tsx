@@ -11,7 +11,7 @@ import { createEmptyLayout } from '../schema/layoutSchema.js';
 import { createOverlayEngine } from '../../overlayClient/engine.ts';
 import { createSimulation, SIM_ROUND_ID, SIM_TOURNAMENT_ID } from '../editor/simulation.ts';
 import { buildGallery } from '../editor/templateCatalog.ts';
-import { VIEW_GROUPS } from '../../dashboard/overlayViews.ts';
+import { BUILT_IN_ONLY_GROUPS, VIEW_GROUPS } from '../../dashboard/overlayViews.ts';
 
 jest.setTimeout(60000);
 
@@ -39,7 +39,7 @@ const texts = (c: HTMLElement, id: string) => Array.from(c.querySelectorAll(`[da
 test('every DisplayHud view has a template made of editable layers', () => {
   const gallery = buildGallery(TEMPLATES, []);
   const covered = new Set(gallery.flatMap((c) => c.items.map((i) => i.viewKey)));
-  const missing = VIEW_GROUPS.filter((g) => g.id !== 'schedule').flatMap((g) => g.views.map((v) => v.key)).filter((k) => !covered.has(k));
+  const missing = VIEW_GROUPS.filter((g) => !BUILT_IN_ONLY_GROUPS.has(g.id)).flatMap((g) => g.views.map((v) => v.key)).filter((k) => !covered.has(k));
   expect(missing).toEqual([]);
   expect(Object.keys(VIEW_TEMPLATE_SLOTS).sort()).toEqual(VIEW_TEMPLATES.map((t) => t.id).sort());
 });

@@ -18,7 +18,7 @@ import { buildOverallStandings, isMatchPlayed } from '../../shared/hooks/officia
 import { rankingPageCount, useRankingPager } from '../../shared/hooks/rankingPager';
 import { usePalette } from '../shell';
 import {
-  Backdrop, Title, Photo, Stage, Slab, TeamMark, useAfter, useSteps, useCountUp, demoTeams, num,
+  Title, Photo, Stage, Slab, TeamMark, useAfter, useSteps, useCountUp, demoTeams, num,
   TEXT_SHADOW, type RoundLike, type MatchLike,
 } from '../kit';
 import { RankTable } from './MatchData';
@@ -95,7 +95,6 @@ const OverAllData: React.FC<Props> = ({ tournament, round, match, overallData, m
 
   return (
     <Stage pal={pal} onPreview={() => { if (!real.length) setDemo(true); setRun((r) => r + 1); }}>
-      <Backdrop pal={pal} />
       <div style={{ position: 'absolute', left: 0, right: 0, top: 40, display: 'flex', justifyContent: 'center' }}>
         <Title white="TOTAL POINTS" colour="RANKING" pal={pal} round={round} match={match} total={matches.length} on={head} size={120} />
       </div>
@@ -127,6 +126,7 @@ const OverAllData: React.FC<Props> = ({ tournament, round, match, overallData, m
           heads={heads}
           colW={widths}
           showChange
+          fullName
           rows={pageRows.map((t) => ({
             key: keyOf(t),
             rank: num(t.rank),

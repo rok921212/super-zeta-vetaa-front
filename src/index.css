@@ -59,6 +59,12 @@
     font-display: swap;
 }
 
+/* Theme12 (PMGC-style): Barlow Condensed, SIL Open Font License, latin subset self-hosted */
+@font-face { font-family: "Barlow Condensed"; src: url("./assets/fonts/BarlowCondensed-600.woff2") format("woff2"); font-weight: 600; font-style: normal; font-display: swap; }
+@font-face { font-family: "Barlow Condensed"; src: url("./assets/fonts/BarlowCondensed-700.woff2") format("woff2"); font-weight: 700; font-style: normal; font-display: swap; }
+@font-face { font-family: "Barlow Condensed"; src: url("./assets/fonts/BarlowCondensed-800.woff2") format("woff2"); font-weight: 800; font-style: normal; font-display: swap; }
+@font-face { font-family: "Barlow Condensed"; src: url("./assets/fonts/BarlowCondensed-800i.woff2") format("woff2"); font-weight: 800; font-style: italic; font-display: swap; }
+
 @font-face {
   font-family: "AGENCYB";
   src: url("./assets/fonts/AGENCYB.woff2") format("woff2");

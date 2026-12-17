@@ -17,7 +17,7 @@ import { mostUsedWeapon } from '../../shared/weapons';
 import { TeamLogo } from '../../shared/components/TeamLogo';
 import { usePalette } from '../shell';
 import {
-  Backdrop, Photo, Stage, useAfter, useCountUp, demoTeams, mmss, num, roundLabel, matchLabel,
+  Photo, Stage, useAfter, useCountUp, demoTeams, mmss, num, roundLabel, matchLabel,
   FONT, Squeeze, fit, TEXT_SHADOW, EASE, DEF_LOGO, type RoundLike, type MatchLike,
 } from '../kit';
 
@@ -89,7 +89,6 @@ const Mvp: React.FC<Props> = ({ tournament, round, match, matchData, matches }) 
   return (
     <Stage pal={pal} onPreview={() => { if (!real) setDemo(true); setRun((x) => x + 1); }}>
       <style>{KEYFRAMES}</style>
-      <Backdrop pal={pal} on={bg} />
       {p && (
         <div key={key} style={{ position: 'absolute', inset: 0, fontFamily: FONT }}>
           {/* huge MVP letters drifting behind everything */}

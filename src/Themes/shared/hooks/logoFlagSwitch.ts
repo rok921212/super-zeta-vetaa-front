@@ -72,25 +72,43 @@ function setPeriod(seconds: number) {
 const SWITCH_KEY = 'logoFlagSwitch:v1';
 let switchOn = true;
 let switchStamp = -1;
+// Two more DisplayHud switches ride the same stored setting and push
+// (overlaySync.controller.js logoFlagShape): #1 STATS on LiveStats, and
+// HIGHLIGHT (MVP / STATS) on HighlightSchedule's played match cards.
+export type HighlightMode = 'mvp' | 'stats';
+let topStatsOn = false;
+let highlightMode: HighlightMode = 'mvp';
 const switchSubscribers = new Set<() => void>();
 
 try {
   const stored = JSON.parse(localStorage.getItem(SWITCH_KEY) || 'null');
-  if (stored && typeof stored.on === 'boolean') { switchOn = stored.on; switchStamp = Number(stored.stamp) || 0; periodMs = logoFlagSeconds(stored.seconds) * 1000; }
+  if (stored && typeof stored.on === 'boolean') {
+    switchOn = stored.on;
+    switchStamp = Number(stored.stamp) || 0;
+    periodMs = logoFlagSeconds(stored.seconds) * 1000;
+    topStatsOn = stored.topStats === true;
+    highlightMode = stored.highlight === 'stats' ? 'stats' : 'mvp';
+  }
 } catch { /* storage unavailable */ }
 
-/** Applies an `{ on, seconds, stamp }` answer or push; older than what is held is ignored. */
+/** Applies an `{ on, seconds, topStats, highlight, stamp }` answer or push; older than what is held is ignored. */
 export function applyLogoFlagSetting(raw: unknown): void {
-  const v = raw as { on?: unknown; seconds?: unknown; stamp?: unknown } | null;
+  const v = raw as { on?: unknown; seconds?: unknown; stamp?: unknown; topStats?: unknown; highlight?: unknown } | null;
   if (!v || typeof v.on !== 'boolean') return;
   const stamp = Number(v.stamp) || 0;
   if (stamp < switchStamp) return;
   switchStamp = stamp;
   const seconds = logoFlagSeconds(v.seconds);
-  try { localStorage.setItem(SWITCH_KEY, JSON.stringify({ on: v.on, seconds, stamp })); } catch { /* storage unavailable */ }
+  const nextTop = v.topStats === true;
+  const nextHl: HighlightMode = v.highlight === 'stats' ? 'stats' : 'mvp';
+  try {
+    localStorage.setItem(SWITCH_KEY, JSON.stringify({ on: v.on, seconds, stamp, topStats: nextTop, highlight: nextHl }));
+  } catch { /* storage unavailable */ }
   setPeriod(seconds);
-  if (v.on === switchOn) return;
+  if (v.on === switchOn && nextTop === topStatsOn && nextHl === highlightMode) return;
   switchOn = v.on;
+  topStatsOn = nextTop;
+  highlightMode = nextHl;
   switchSubscribers.forEach((fn) => fn());
 }
 
@@ -100,6 +118,20 @@ function subscribeSwitch(cb: () => void) {
 }
 const getSwitch = () => switchOn;
 const getSwitchServer = () => true;
+const getTopStats = () => topStatsOn;
+const getTopStatsServer = () => false;
+const getHighlight = () => highlightMode;
+const getHighlightServer = (): HighlightMode => 'mvp';
+
+/** DisplayHud #1 STATS: LiveStats shows the leading team's stats while on. */
+export function useTopStatsOn(): boolean {
+  return useSyncExternalStore(subscribeSwitch, getTopStats, getTopStatsServer);
+}
+
+/** DisplayHud HIGHLIGHT: played HighlightSchedule cards show the match MVP or the WWCD team's stats. */
+export function useHighlightMode(): HighlightMode {
+  return useSyncExternalStore(subscribeSwitch, getHighlight, getHighlightServer);
+}
 
 /** Whether SWITCH FLAGS is on (logo ↔ flag alternation allowed). */
 export function useLogoFlagSwitchEnabled(): boolean {

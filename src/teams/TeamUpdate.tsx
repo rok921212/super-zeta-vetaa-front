@@ -19,13 +19,13 @@ const ImageStudio = lazy(() => import('../dashboard/imageStudio/ImageStudio'));
 /** Where a finished picture goes. */
 type Slot = { kind: 'logo' } | { kind: 'flag' } | { kind: 'photo'; i: number } | { kind: 'pose'; i: number };
 
-interface PlayerRow { playerName: string; playerId: string; photo: string; photos: string[]; locked: boolean }
+interface PlayerRow { playerName: string; playerId: string; photo: string; photos: string[]; locked: boolean; idLocked?: boolean }
 interface Loaded {
   tournamentName: string;
   tournamentLogo: string;
   slot: number | null;
   groupName: string | null;
-  team: { teamFullName: string; teamTag: string; logo: string; teamFlag: string; players: Omit<PlayerRow, 'locked'>[] };
+  team: { teamFullName: string; teamTag: string; logo: string; teamFlag: string; players: Omit<PlayerRow, 'locked' | 'idLocked'>[] };
 }
 
 const CSS = `
@@ -99,7 +99,7 @@ const TeamUpdate: React.FC = () => {
       setTag(d.team.teamTag);
       setLogo(d.team.logo);
       setFlag(d.team.teamFlag);
-      setPlayers(d.team.players.map(p => ({ ...p, photos: p.photos || [], locked: true })));
+      setPlayers(d.team.players.map(p => ({ ...p, playerId: p.playerId || '', photos: p.photos || [], locked: true, idLocked: !!p.playerId })));
     } catch (err: any) {
       setError(err?.response?.data?.message || 'Could not open the team. Check your connection.');
     } finally {
@@ -128,8 +128,9 @@ const TeamUpdate: React.FC = () => {
   const send = async () => {
     setError(null);
     if (submitter.trim().length < 2) { setError('Enter your own team name: who is sending this change.'); return; }
-    if (players.some(p => !p.playerName.trim() || !/^\d{5,20}$/.test(p.playerId.trim()))) {
-      setError('Every player needs a name and a game ID (digits only).');
+    // The game ID is optional; one that is given must be digits (5-20).
+    if (players.some(p => !p.playerName.trim() || (p.playerId.trim() && !/^\d{5,20}$/.test(p.playerId.trim())))) {
+      setError('Every player needs a name. The game ID is optional, but must be digits only (5-20).');
       return;
     }
     setBusy('send');
@@ -142,7 +143,7 @@ const TeamUpdate: React.FC = () => {
           teamTag: tag.trim(),
           logo,
           teamFlag: flag,
-          players: players.map(({ locked, ...p }) => ({ ...p, playerName: p.playerName.trim(), playerId: p.playerId.trim() })),
+          players: players.map(({ locked, idLocked, ...p }) => ({ ...p, playerName: p.playerName.trim(), playerId: p.playerId.trim() })),
         },
       });
       setSent(data?.message || 'Sent for approval.');
@@ -220,7 +221,7 @@ const TeamUpdate: React.FC = () => {
               {players.map((p, i) => (
                 <div className="tu-player" key={i}>
                   <input className="tu-input" value={p.playerName} placeholder="Player name" maxLength={60} onChange={e => setPlayer(i, { playerName: e.target.value })} />
-                  <input className="tu-input" value={p.playerId} placeholder="Game ID" disabled={p.locked} title={p.locked ? 'The game ID of an existing player cannot change here' : ''}
+                  <input className="tu-input" value={p.playerId} placeholder="Game ID (optional)" disabled={p.idLocked} title={p.idLocked ? 'The game ID of an existing player cannot change here' : ''}
                     onChange={e => setPlayer(i, { playerId: e.target.value.replace(/\D/g, '') })} />
                   <div className="tu-photos">
                     {p.photo && <span className="tu-photo main" title="Main photo"><img src={p.photo} alt="" /></span>}

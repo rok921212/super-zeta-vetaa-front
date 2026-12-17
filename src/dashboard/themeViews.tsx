@@ -79,7 +79,8 @@ export function renderThemeView(view: string, theme: string, d: ThemeViewData): 
     case 'Alerts':
       return renderComp('Alerts', { tournament, round, match, matchData, deadTeamList });
     case 'LiveStats':
-      return renderComp('LiveStats', { tournament, round, match, matchData, overallData });
+      // matchDatas: Theme10 #1 STATS averages the leader over the round's matches
+      return renderComp('LiveStats', { tournament, round, match, matchData, overallData, matchDatas });
     case 'LiveFrags':
       return renderComp('LiveFrags', { tournament, round, match, matchData });
     case 'MatchData':
@@ -130,6 +131,13 @@ export function renderThemeView(view: string, theme: string, d: ThemeViewData): 
       return renderComp('PlayerSwitch', { match, matchData, loading, error });
     case 'LiveData':
       return renderComp('LiveData', { tournament, round, match, matchData, overallData });
+    // Theme11 Manual links: picked by hand in ManualControl.tsx (manualPick.ts).
+    case 'ManualPhoto1':
+    case 'ManualPhoto2':
+      return renderComp('ManualPhoto', { tournament, link: view === 'ManualPhoto2' ? 2 : 1 });
+    case 'ManualLogo1':
+    case 'ManualLogo2':
+      return renderComp('ManualLogo', { tournament, link: view === 'ManualLogo2' ? 2 : 1 });
     default:
       return <div style={PLACEHOLDER_STYLE}>View "{view}" not implemented yet.</div>;
   }

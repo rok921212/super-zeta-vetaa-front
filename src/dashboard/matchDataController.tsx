@@ -838,8 +838,9 @@ const MatchDataViewer: React.FC = () => {
   const addNewPlayer = async () => {
     if (!editingTeam || !newPlayerName.trim()) { showToast('error', t('matchData.pleaseEnterPlayerName', 'Enter a player name first.')); return; }
     const playerId = newPlayerId.trim();
-    if (!PLAYER_ID_FORMAT.test(playerId)) {
-      showToast('error', t('matchData.invalidPlayerId', 'Enter a valid PUBG UID (digits only, 5-20 characters).'));
+    // Optional: a player without a UID gets their photo by name.
+    if (playerId && !PLAYER_ID_FORMAT.test(playerId)) {
+      showToast('error', t('matchData.invalidPlayerId', 'Enter a valid PUBG UID (digits only, 5-20 characters), or leave it empty.'));
       return;
     }
     setAddingPlayer(true);
@@ -851,12 +852,12 @@ const MatchDataViewer: React.FC = () => {
       // added elsewhere between the read and the write.
       const { data: updatedTeam } = await api.post(`/teams/${editingTeam.teamId}/players`, {
         playerName: newPlayerName.trim(),
-        playerId,
+        playerId: playerId || undefined,
         photo: photoUrl || undefined,
       });
       setCache(teamByIdKey(editingTeam.teamId), updatedTeam, 'session');
       removeCache('cache:v1:teams:list', 'session');
-      const newPlayer = updatedTeam.players.find((p: any) => p.playerName === newPlayerName.trim() && p.playerId === playerId);
+      const newPlayer = updatedTeam.players.find((p: any) => p.playerName === newPlayerName.trim() && (p.playerId || '') === playerId);
       if (!newPlayer) throw new Error('Failed to find newly added player');
       setAvailablePlayers(prev => [...prev, newPlayer]);
       setNewPlayerName(''); setNewPlayerId(''); setNewPlayerPhoto(null);
@@ -1350,7 +1351,7 @@ const MatchDataViewer: React.FC = () => {
                     </div>
 
                     <div>
-                      <label className="block font-mono text-[10px] tracking-wider text-[#55565C] uppercase mb-1.5">Player ID (PUBG UID) *</label>
+                      <label className="block font-mono text-[10px] tracking-wider text-[#55565C] uppercase mb-1.5">Player ID (PUBG UID) · optional</label>
                       <input
                         type="text" placeholder="Digits only, e.g. 5123456789"
                         value={newPlayerId} onChange={e => setNewPlayerId(e.target.value)}

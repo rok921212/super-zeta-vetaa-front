@@ -230,8 +230,8 @@ export function findThemeSlot(themes: CustomTheme[], layoutId: string): { theme:
   return null;
 }
 
-/** The number the next new custom theme will get (mirrors the backend: max(8, highest) + 1). */
-export const nextThemeNumber = (themes: CustomTheme[]): number => Math.max(10, ...themes.map((t) => t.number)) + 1;
+/** The number the next new custom theme will get (mirrors the backend FIRST_NUMBER 13: max(12, highest) + 1). */
+export const nextThemeNumber = (themes: CustomTheme[]): number => Math.max(12, ...themes.map((t) => t.number)) + 1;
 
 // ── uploaded fonts (.woff2, one library per account) ──────────────────────────
 

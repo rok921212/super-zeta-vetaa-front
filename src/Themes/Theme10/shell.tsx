@@ -130,6 +130,67 @@ export function Squeeze({
   );
 }
 
+/** Text that shrinks its FONT SIZE (measured, not guessed from the length)
+ *  until it fits the parent box, never below `min`; only past that does it
+ *  squeeze horizontally. Use where a long name must stop before the next
+ *  column (Overall Rankings full team names). */
+export function FitText({
+  text,
+  base,
+  min = MIN_TEXT,
+  style,
+  origin = 'left',
+}: {
+  text: string;
+  base: number;
+  min?: number;
+  style?: React.CSSProperties;
+  origin?: 'left' | 'center' | 'right';
+}) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const [fit, setFit] = useState({ size: base, sx: 1 });
+  useLayoutEffect(() => {
+    const measure = () => {
+      const el = ref.current;
+      const box = el?.parentElement;
+      if (!el || !box) return;
+      const cs = getComputedStyle(box);
+      const avail = box.clientWidth - parseFloat(cs.paddingLeft || '0') - parseFloat(cs.paddingRight || '0');
+      el.style.transform = 'none';
+      el.style.fontSize = `${base}px`;
+      const w = el.scrollWidth;
+      let size = base;
+      if (avail > 0 && w > avail) size = Math.max(min, Math.floor((base * avail) / w));
+      el.style.fontSize = `${size}px`;
+      const w2 = el.scrollWidth;
+      const sx = avail > 0 && w2 > avail ? avail / w2 : 1;
+      el.style.transform = sx < 1 ? `scaleX(${sx})` : 'none';
+      setFit((f) => (f.size === size && f.sx === sx ? f : { size, sx }));
+    };
+    measure();
+    // the web font can land after the first measure
+    let alive = true;
+    (document as any).fonts?.ready?.then(() => { if (alive) measure(); });
+    return () => { alive = false; };
+  }, [text, base, min]);
+  return (
+    <span
+      ref={ref}
+      style={{
+        ...style,
+        fontSize: fit.size,
+        display: 'inline-block',
+        whiteSpace: 'nowrap',
+        transform: fit.sx < 1 ? `scaleX(${fit.sx})` : 'none',
+        transformOrigin: `${origin} center`,
+        flexShrink: 0,
+      }}
+    >
+      {text}
+    </span>
+  );
+}
+
 /* ---------------- motion: three slanted steps ---------------- */
 /** One slab's wipe. */
 export const WIPE_MS = 420;

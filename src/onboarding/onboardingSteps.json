@@ -1,0 +1,231 @@
+{
+  "_about": "Canonical ScoreSync setup workflow. The in-app Helper (OnboardingHelper.tsx) and the tutorial video (front/tutorial-video/) both read THIS file, so their wording stays the same. Labels in CAPS are the exact button/field text in the app. Change a label here when it changes in the UI. services/onboarding.js MAX_STEP = steps.length - 1.",
+  "version": 1,
+  "intro": {
+    "title": "ScoreSync setup guide",
+    "video": [
+      "This guide takes you from an empty account to a live overlay in OBS.",
+      "Nine setup steps, then a live match with Fetch data."
+    ]
+  },
+  "before": {
+    "title": "What you need",
+    "items": [
+      "A ScoreSync account",
+      "OBS Studio on your streaming PC",
+      "The ScoreSync desktop app on the same PC",
+      "The game's observer client on that PC, for live data"
+    ],
+    "video": [
+      "You need a ScoreSync account and OBS Studio on your streaming PC.",
+      "Install the ScoreSync desktop app on the same PC.",
+      "For live data, the game's observer client runs on that PC too."
+    ]
+  },
+  "steps": [
+    {
+      "id": "login",
+      "title": "Log in",
+      "summary": "Sign in with your ScoreSync email and password. You land on the Tournament Dashboard.",
+      "details": [
+        "Every page after this needs you signed in; LOGOUT is at the top right of the navigation bar.",
+        "The Helper button in the navigation bar opens this guide at any time."
+      ],
+      "route": "/dashboard",
+      "routeLabel": "Tournament Dashboard",
+      "target": null,
+      "video": [
+        "Open ScoreSync and sign in with your email and password.",
+        "On your first login, the Helper opens by itself.",
+        "It follows these same steps. Reopen it any time with Helper in the navigation bar."
+      ]
+    },
+    {
+      "id": "tournament",
+      "title": "Create a tournament",
+      "summary": "On TOURNAMENTS press + Add Tournament, fill the form and press Create Tournament.",
+      "details": [
+        "Required: Tournament Name. The form will not submit without it.",
+        "Optional: tournament logo (pick several images to make an animated logo), Primary Color, Secondary Color and Overlay Background. Themes use these colors.",
+        "Open a tournament card (View rounds →) to work on its groups, rounds and matches."
+      ],
+      "route": "/dashboard",
+      "routeLabel": "Tournaments",
+      "target": "add-tournament",
+      "video": [
+        "Go to Tournaments and press Add Tournament.",
+        "Type the tournament name. It is the only required field.",
+        "Add a logo and your brand colors if you like. Themes use them.",
+        "Press Create Tournament.",
+        "Your tournament appears as a card.",
+        "Press View rounds on the card to open it."
+      ]
+    },
+    {
+      "id": "group",
+      "title": "Create a group and add teams",
+      "summary": "Inside the tournament press Add Group: select teams, then name the group and assign slots.",
+      "details": [
+        "Select teams: search by name or tag, use Paste slot list for a whole list (any format or CSV), or New team to create one.",
+        "Assign slots: the group name is required; each team gets a slot number (the in-game slot).",
+        "Press Create group. A tournament can have several groups."
+      ],
+      "route": "/dashboard",
+      "routeLabel": "Open a tournament",
+      "target": "add-group",
+      "video": [
+        "Inside the tournament, press Add Group.",
+        "Pick the teams: search by name or tag, or paste a whole slot list.",
+        "No team yet? Press New team to create one.",
+        "Name the group and give each team its in-game slot number.",
+        "Press Create group. You can add as many groups as you need."
+      ]
+    },
+    {
+      "id": "teams",
+      "title": "Teams section",
+      "summary": "TEAMS is your team library: edit names, tags, logos, flags, players and photos.",
+      "details": [
+        "Edit a team to change its full name, TAG, Team logo and Team flag.",
+        "Players: name and ID / IGN for each player, plus player photos (poses).",
+        "Add all pictures at once fills the logo, flag and player photos in one go.",
+        "IMPORT CSV and BULK SEARCH handle many teams at once."
+      ],
+      "route": "/teams",
+      "routeLabel": "Teams",
+      "target": "teams-new",
+      "video": [
+        "Teams is your team library. You build it once and reuse it.",
+        "Edit a team to set its name, tag, logo and flag.",
+        "Add each player with their in-game ID, so live data finds them.",
+        "Add all pictures at once fills the logo, flag and player photos.",
+        "Many teams? Use Import CSV or Bulk Search."
+      ]
+    },
+    {
+      "id": "round",
+      "title": "Add a round and enable API",
+      "summary": "In the tournament press Add Round, name it and tick ENABLE API FOR THIS ROUND for the round you broadcast.",
+      "details": [
+        "Required: Round Name. Round number and Day are optional.",
+        "ENABLE API FOR THIS ROUND makes this the round that receives live game data from the desktop app.",
+        "Only one round per account can have the API on. Turning it on here turns it off on your other rounds.",
+        "Permanent overlay links follow the API round."
+      ],
+      "route": "/dashboard",
+      "routeLabel": "Open a tournament",
+      "target": "add-round",
+      "check": "apiRound",
+      "video": [
+        "Back in the tournament, press Add Round. Only the round name is required.",
+        "Tick Enable API for this round.",
+        "This is the round that receives live game data from the desktop app.",
+        "The Helper checks it for you while you set it up.",
+        "Only one round per account has the API on. Turning it on here turns it off on the others."
+      ]
+    },
+    {
+      "id": "match",
+      "title": "Create a match",
+      "summary": "Open the round, press Add Match, set number, time, map and groups, then Create Match.",
+      "details": [
+        "Click the round's name to open its matches.",
+        "Required: Match Number, Match Time, a map, and at least one group.",
+        "Some accounts have a match limit; the navigation bar shows a notice when it is reached."
+      ],
+      "route": "/dashboard",
+      "routeLabel": "Open a round",
+      "target": "add-match",
+      "check": "matchLimit",
+      "video": [
+        "Click the round's name, then press Add Match.",
+        "Set the match number and time.",
+        "Pick the map.",
+        "Select at least one group, then press Create Match."
+      ]
+    },
+    {
+      "id": "hud",
+      "title": "Display HUD, theme and OBS link",
+      "summary": "On HUD pick the tournament & round, a match and a theme, then open or copy an overlay link.",
+      "details": [
+        "01 Choose tournament & round. 02 Choose a match (LIVE: one match; SCHEDULE: any number).",
+        "03 Pick a theme. 04 Open an overlay: click a tile to open it in a new tab.",
+        "Switch on PERMANENT LINKS, then use a tile's link icon to copy a link that never changes. Paste it into OBS once.",
+        "Without permanent links, copy the address of the overlay tab that opens."
+      ],
+      "route": "/displayhud",
+      "routeLabel": "HUD",
+      "target": "hud-theme",
+      "video": [
+        "Open HUD and choose the tournament and round.",
+        "Pick the match you are playing now as the live match.",
+        "Pick a theme. Every theme has the same set of overlays.",
+        "Switch on Permanent Links.",
+        "Copy an overlay's link. It never changes, so you paste it into OBS only once."
+      ]
+    },
+    {
+      "id": "obs",
+      "title": "Open OBS",
+      "summary": "Start OBS Studio, add a Browser source, paste the overlay link and size it 1920 × 1080.",
+      "details": [
+        "Start OBS Studio from the Start menu or its shortcut (obs64.exe).",
+        "Sources → + → Browser. Name it, paste the overlay link into URL, set Width 1920 and Height 1080, press OK.",
+        "Drag the handles to place it, or right-click → Transform → Fit to screen.",
+        "One Browser source per overlay you want on screen."
+      ],
+      "route": null,
+      "routeLabel": null,
+      "target": null,
+      "video": [
+        "Start OBS Studio.",
+        "In Sources, press plus and choose Browser.",
+        "Paste the overlay link into URL.",
+        "Set width 1920 and height 1080, then press OK.",
+        "Right-click the source, Transform, Fit to screen. Add one Browser source per overlay."
+      ]
+    },
+    {
+      "id": "desktop",
+      "title": "Launch the ScoreSync desktop app",
+      "summary": "Overlays load live data only through the ScoreSync desktop app on the same PC. Open it and sign in.",
+      "details": [
+        "Open the ScoreSync desktop app and sign in with the same account.",
+        "It runs a local relay (127.0.0.1:8787). Overlays in OBS stay blank without it and start by themselves once it opens.",
+        "The HUD page shows \"ScoreSync desktop app is not running\" while it is closed.",
+        "Turn on Fetch data in the desktop app to send live match data. It needs a round with the API enabled."
+      ],
+      "route": "/displayhud",
+      "routeLabel": "HUD",
+      "target": null,
+      "check": "relay",
+      "video": [
+        "Open the ScoreSync desktop app on the same PC and sign in with the same account.",
+        "Overlays get their live data only through it.",
+        "While it is closed, HUD shows a warning and overlays stay blank.",
+        "Once it runs, HUD shows it as connected.",
+        "In the desktop app, the Match tab shows the live match and its data feed."
+      ]
+    }
+  ],
+  "live": {
+    "title": "Go live with Fetch data",
+    "video": [
+      "Start the match in the game's observer client.",
+      "In the desktop app, press Fetch data. The feed turns from Paused to Live.",
+      "Every kill, knock and elimination now flows in by itself.",
+      "Teams alive, players alive and total kills update as the match plays.",
+      "Your overlays in OBS update at the same moment.",
+      "Press Save data to store the live results in the match. The game keeps running.",
+      "When the match ends, press Fetch data again to pause the feed."
+    ]
+  },
+  "outro": {
+    "title": "Your broadcast checklist",
+    "video": [
+      "That is the whole workflow.",
+      "Open Helper in the navigation bar to run this guide again."
+    ]
+  }
+}

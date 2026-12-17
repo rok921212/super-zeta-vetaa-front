@@ -1,8 +1,8 @@
 import React, { useMemo, useRef } from 'react';
 import { motion } from 'framer-motion';
 import { isWinningPlacement } from '../../shared/hooks/officialStandings';
-import { TeamLogoSvg } from '../../shared/components/TeamLogo';
-import { useScheduleBoxSize, fitGrid, gridStyle, FloatingScheduleControls } from '../../shared/scheduleBox';
+import { TeamLogo, TeamLogoSvg } from '../../shared/components/TeamLogo';
+import { useScheduleBoxSize, fillGrid, fillGridStyle, FillCell, FloatingScheduleControls } from '../../shared/scheduleBox';
 
 // The list's natural spot on the canvas (where the offset classes on each
 // item put the first one) — a typed W×H box starts here.
@@ -136,12 +136,13 @@ const MatchItem: React.FC<MatchItemProps> = ({ match, index, primaryColor, secon
   const total = hasWinner ? winningTeams[0].players.reduce((sum, p) => sum + (p.killNum || 0), 0) + winningTeams[0].placePoints : 0;
 
   return (
-    <div className={plain ? "relative w-[791px] h-[134px]" : "relative w-[791px] h-[134px] mb-4 left-[20%] transform -translate-x-1/2 -translate-y-1/2 top-[120px]"}>
+    <div className={plain ? "relative w-full h-full" : "relative w-[791px] h-[134px] mb-4 left-[20%] transform -translate-x-1/2 -translate-y-1/2 top-[120px]"}>
       {/* SVG BACKGROUND — EXACT COPY */}
       <svg
-        width="791"
-        height="134"
+        width={plain ? "100%" : "791"}
+        height={plain ? "100%" : "134"}
         viewBox="0 0 791 134"
+        preserveAspectRatio={plain ? "none" : undefined}
         className="absolute inset-0"
         xmlns="http://www.w3.org/2000/svg"
       >
@@ -166,7 +167,7 @@ const MatchItem: React.FC<MatchItemProps> = ({ match, index, primaryColor, secon
         )}
 
         {/* WINNER LOGO */}
-        {hasWinner && (
+        {hasWinner && !plain && (
           <TeamLogoSvg x="345" y="17" width="100" height="100" logo={winningTeams[0].teamLogo} flag={winningTeams[0].teamFlag} fallback="/def_logo.png" />
         )}
 
@@ -204,6 +205,11 @@ const MatchItem: React.FC<MatchItemProps> = ({ match, index, primaryColor, secon
         </defs>
       </svg>
 
+      {/* stretched box: the logo sits outside the SVG so it keeps its shape */}
+      {hasWinner && plain && (
+        <TeamLogo logo={winningTeams[0].teamLogo} flag={winningTeams[0].teamFlag} fallback="/def_logo.png" alt="" className="absolute z-[1] object-contain" style={{ left: "50%", top: "50%", width: 100, height: 100, transform: "translate(-50%,-50%)" }} />
+      )}
+
       {/* CONTENT */}
        <div className="relative z-10 h-full flex items-center  pl-[140px] pr-6 font-[AGENCYB]">
         <div className=" text-white absolute left-6 top-1/2 transform -translate-y-1/2">
@@ -229,9 +235,9 @@ const MatchItem: React.FC<MatchItemProps> = ({ match, index, primaryColor, secon
 };
 
 
-  // A W×H box typed under the canvas: the list wraps into as many columns as
-  // makes the items biggest, then scales (up or down) to fill the box.
-  const fit = box && sortedMatches.length ? fitGrid(sortedMatches.length, ITEM_W, ITEM_H, ITEM_GAP, box, 'vertical') : null;
+  // A W×H box typed under the canvas is the list's real size: it wraps into
+  // columns and the items stretch to fill exactly W×H (shared fillGrid).
+  const fit = box && sortedMatches.length ? fillGrid(sortedMatches.length, ITEM_W, ITEM_H, ITEM_GAP, box, 'vertical') : null;
 
   return (
     <div ref={canvasRef} className="w-[2200px] h-[1080px] relative overflow-hidden ">
@@ -241,7 +247,7 @@ const MatchItem: React.FC<MatchItemProps> = ({ match, index, primaryColor, secon
   
 <div
   className={fit ? undefined : "space-y-4"}
-  style={fit ? { position: 'absolute', left: LIST_X, top: LIST_Y, ...gridStyle(fit, ITEM_W, ITEM_H, ITEM_GAP, 'vertical'), transform: `scale(${fit.scale})`, transformOrigin: 'top left' } : undefined}
+  style={fit ? { position: 'absolute', left: LIST_X, top: LIST_Y, ...fillGridStyle(fit, 'vertical') } : undefined}
 >
   {sortedMatches.map((match, index) => (
     <motion.div
@@ -251,14 +257,13 @@ const MatchItem: React.FC<MatchItemProps> = ({ match, index, primaryColor, secon
       transition={{ delay: index * 0.1 }}
     >
      
-     <MatchItem
-      key={match._id}
-      match={match}
-      index={index}
-      primaryColor={tournament.primaryColor}
-      secondaryColor={tournament.secondaryColor}
-      plain={!!fit}
-    />
+     {fit ? (
+      <FillCell fit={fit}>
+        <MatchItem match={match} index={index} primaryColor={tournament.primaryColor} secondaryColor={tournament.secondaryColor} plain />
+      </FillCell>
+     ) : (
+      <MatchItem match={match} index={index} primaryColor={tournament.primaryColor} secondaryColor={tournament.secondaryColor} />
+     )}
     </motion.div>
   ))}
   

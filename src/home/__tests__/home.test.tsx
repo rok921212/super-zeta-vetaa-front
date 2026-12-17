@@ -120,7 +120,7 @@ describe('theme views', () => {
   beforeAll(() => {
     const keys = ['Lower', 'Upper', 'Dom', 'Alerts', 'LiveStats', 'LiveFrags', 'intro', 'OverallData', 'OverallFrags', 'Mvp', 'WwcdStats', 'WwcdSummary',
       'MatchSummary', 'MatchData', 'MatchFragrs', 'PlayerH2H', 'TeamH2H', 'Champions', 'FirstRunnerUp', 'SecondRunnerUp', 'EventMvp', 'CommingUpNext',
-      'HighlightPoints', 'Slots', 'RosterShowCase', 'PlayerSwitch', 'LiveData', 'Recall', 'Achive', 'Schedule', 'HighlightSchedule'];
+      'HighlightPoints', 'Slots', 'RosterShowCase', 'PlayerSwitch', 'LiveData', 'Recall', 'Achive', 'Schedule', 'HighlightSchedule', 'ManualPhoto', 'ManualLogo'];
     setThemeRegistryForTests({ ThemeX: Object.fromEntries(keys.map((k) => [k.toLowerCase(), stub(k)])) });
   });
 

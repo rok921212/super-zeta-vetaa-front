@@ -1,5 +1,6 @@
 import React, { Suspense, lazy } from "react";
-import { BrowserRouter as Router, Routes, Route } from "react-router-dom";
+import { BrowserRouter as Router, Routes, Route, useLocation } from "react-router-dom";
+import { isHelperRoute } from "./onboarding/routes.ts";
 import PublicThemeRenderer from "./dashboard/PublicThemeRenderer.tsx";
 // Overlay routes wait for the desktop app's local relay (never the cloud).
 import RelayGate from "./dashboard/RelayGate.tsx";
@@ -16,6 +17,8 @@ const Teams = lazy(() => import("./dashboard/MainTeams.tsx"));
 const TeamUpdate = lazy(() => import("./teams/TeamUpdate.tsx"));
 const MatchDataViewer = lazy(() => import("./dashboard/matchDataController.tsx"));
 const DisplayHud = lazy(() => import("./dashboard/DisplayHud.tsx"));
+// Theme11 Manual Photo / Manual Logo controller (opened from DisplayHud in its own tab).
+const ManualControl = lazy(() => import("./dashboard/ManualControl.tsx"));
 const Login = lazy(() => import("./login/page.tsx"));
 const Home = lazy(() => import("./Home.tsx"));
 // Hidden admin panel. Mounted as the lowest-priority "*" route (every real
@@ -30,6 +33,15 @@ const AdminGate = lazy(() => import("./admin/AdminGate.tsx"));
 const DesignerList = lazy(() => import("./graphics/editor/DesignerList.tsx"));
 const DesignerEditor = lazy(() => import("./graphics/editor/DesignerEditor.tsx"));
 const OverlayRuntime = lazy(() => import("./graphics/runtime/OverlayRuntime.tsx"));
+
+// First-login setup helper (src/onboarding). Its own chunk, loaded only on the
+// signed-in dashboard pages — never on an overlay, login or the home page.
+const OnboardingHelper = lazy(() => import("./onboarding/OnboardingHelper.tsx"));
+function HelperMount() {
+  const { pathname } = useLocation();
+  if (!isHelperRoute(pathname)) return null;
+  return <Suspense fallback={null}><OnboardingHelper /></Suspense>;
+}
 
 function App() {
   return (
@@ -47,6 +59,7 @@ function App() {
           <Route path="/teams" element={<Teams />} />
           <Route path="/team-update" element={<TeamUpdate />} />
           <Route path="/displayhud" element={<DisplayHud />} />
+          <Route path="/manual-control/:tournamentId/:roundId/:matchId" element={<ManualControl />} />
           <Route path="/public/tournament/:tournamentId/round/:roundId/match/:matchId" element={<RelayGate><PublicThemeRenderer /></RelayGate>} />
           <Route path="/public/live/:overlayKey" element={<RelayGate><PublicThemeRenderer /></RelayGate>} />
           <Route path="/designer" element={<Suspense fallback={null}><DesignerList /></Suspense>} />
@@ -58,6 +71,7 @@ function App() {
           <Route path="*" element={<AdminGate />} />
         </Routes>
         </Suspense>
+        <HelperMount />
       </ErrorBoundary>
     </Router>
   );

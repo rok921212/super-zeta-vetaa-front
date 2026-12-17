@@ -23,7 +23,7 @@ interface Showcase {
   updatedAt: string;
 }
 
-const THEMES = ["Theme1", "Theme2", "Theme3", "Theme4", "Theme5", "Theme6", "Theme7", "Theme8", "Theme9", "Theme10"];
+const THEMES = ["Theme1", "Theme2", "Theme3", "Theme4", "Theme5", "Theme6", "Theme7", "Theme8", "Theme9", "Theme10", "Theme11", "Theme12"];
 const errText = (err: any, fallback: string) => err?.response?.data?.message || err?.message || fallback;
 
 const HomeShowcasePanel: React.FC = () => {
@@ -181,7 +181,7 @@ const HomeShowcasePanel: React.FC = () => {
           </div>
           <p className="ap-mono text-[10px] text-[#55565C] mt-1">None ticked = every overlay.</p>
           <div className="mt-3 grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {VIEW_GROUPS.map((g) => (
+            {VIEW_GROUPS.filter((g) => g.id !== 'manual').map((g) => (
               <div key={g.id}>
                 <div className="ap-mono text-[10px] tracking-[0.12em] text-[#55565C] uppercase mb-1.5">{g.label}</div>
                 {g.views.map((v) => (

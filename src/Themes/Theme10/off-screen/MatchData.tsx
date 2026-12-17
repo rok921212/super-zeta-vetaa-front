@@ -16,7 +16,7 @@ import { computeMatchStandings } from '../../shared/hooks/officialStandings';
 import { rankingPageCount, useRankingPager } from '../../shared/hooks/rankingPager';
 import { usePalette, type Palette } from '../shell';
 import {
-  Backdrop, Title, Photo, Stage, Slab, TeamMark, useAfter, useSteps, useCountUp, demoTeams, num,
+  Title, Photo, Stage, Slab, TeamMark, useAfter, useSteps, useCountUp, demoTeams, num,
   FONT, TEXT_SHADOW, EASE, type RoundLike, type MatchLike,
 } from '../kit';
 
@@ -89,7 +89,6 @@ const MatchData: React.FC<Props> = ({ tournament, round, match, matchData, match
 
   return (
     <Stage pal={pal} onPreview={() => { if (!real.length) setDemo(true); setRun((r) => r + 1); }}>
-      <Backdrop pal={pal} />
       {leader && (
         <LeaderPanel
           team={leader}
@@ -125,9 +124,11 @@ const MatchData: React.FC<Props> = ({ tournament, round, match, matchData, match
 /* ---------------- the table (also used by OverAllData) ---------------- */
 export interface RankRowData { key: string; rank: number; team: any; cells: (number | string)[]; change?: number | null }
 
-export const RankTable = ({ pal, run, heads, rows, left = TABLE.left, top = TABLE.top, w = TABLE.w, rowH = TABLE.rowH, colW, teamW, showChange }: {
+export const RankTable = ({ pal, run, heads, rows, left = TABLE.left, top = TABLE.top, w = TABLE.w, rowH = TABLE.rowH, colW, teamW, showChange, fullName }: {
   pal: Palette; run: unknown; heads: string[]; rows: RankRowData[];
   left?: number; top?: number; w?: number; rowH?: number; colW?: number[]; teamW?: number; showChange?: boolean;
+  /** Full team name (shrinks to stop short of the first number column) instead of the tag. */
+  fullName?: boolean;
 }) => {
   const widths = colW ?? [COLS.place, COLS.elims, COLS.total];
   const tw = teamW ?? w - COLS.rank - widths.reduce((a, b) => a + b, 0);
@@ -139,13 +140,13 @@ export const RankTable = ({ pal, run, heads, rows, left = TABLE.left, top = TABL
         <span style={{ ...head, width: tw, textAlign: 'left', paddingLeft: 16, boxSizing: 'border-box' }}>TEAM</span>
         {heads.map((h, i) => <span key={h} style={{ ...head, width: widths[i] }}>{h}</span>)}
       </div>
-      {rows.map((r, i) => <RankRow key={r.key} r={r} i={i} pal={pal} run={run} rowH={rowH} widths={widths} tw={tw} showChange={showChange} />)}
+      {rows.map((r, i) => <RankRow key={r.key} r={r} i={i} pal={pal} run={run} rowH={rowH} widths={widths} tw={tw} showChange={showChange} fullName={fullName} />)}
     </div>
   );
 };
 
-const RankRow = ({ r, i, pal, run, rowH, widths, tw, showChange }: {
-  r: RankRowData; i: number; pal: Palette; run: unknown; rowH: number; widths: number[]; tw: number; showChange?: boolean;
+const RankRow = ({ r, i, pal, run, rowH, widths, tw, showChange, fullName }: {
+  r: RankRowData; i: number; pal: Palette; run: unknown; rowH: number; widths: number[]; tw: number; showChange?: boolean; fullName?: boolean;
 }) => {
   const on = useAfter(450 + i * 90, run);
   const cell: React.CSSProperties = { flex: 'none', textAlign: 'center', fontSize: Math.round(rowH * 0.62), color: '#fff', fontVariantNumeric: 'tabular-nums', textShadow: TEXT_SHADOW };
@@ -167,7 +168,14 @@ const RankRow = ({ r, i, pal, run, rowH, widths, tw, showChange }: {
         #{r.rank}
       </span>
       <div style={{ width: tw, flex: 'none', padding: '0 16px', boxSizing: 'border-box', overflow: 'hidden' }}>
-        <TeamMark logo={r.team.teamLogo} flag={r.team.teamFlag} tag={r.team.teamTag} size={Math.round(rowH * 0.72)} font={Math.round(rowH * 0.6)} />
+        <TeamMark
+          logo={r.team.teamLogo}
+          flag={r.team.teamFlag}
+          tag={r.team.teamTag}
+          name={fullName ? (r.team.teamName || r.team.teamTag) : undefined}
+          size={Math.round(rowH * 0.72)}
+          font={Math.round(rowH * 0.6)}
+        />
       </div>
       {r.cells.map((c, k) => (
         <span key={k} style={{ ...cell, width: widths[k], color: k === r.cells.length - 1 ? '#fff' : 'rgba(255,255,255,.92)' }}>{c}</span>

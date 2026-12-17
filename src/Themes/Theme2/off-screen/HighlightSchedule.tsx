@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { motion } from 'framer-motion';
 import { computeMatchStandings } from '../../shared/hooks/officialStandings';
 import { TeamLogo } from '../../shared/components/TeamLogo';
-import { useScheduleBoxSize, fitGrid, gridStyle, ScheduleSizeInputs } from '../../shared/scheduleBox';
+import { useScheduleBoxSize, fillGrid, fillGridStyle, FillCell, ScheduleSizeInputs } from '../../shared/scheduleBox';
 
 interface Tournament {
   _id: string;
@@ -257,6 +257,9 @@ interface MatchCardProps {
   primary: string;
   secondary: string;
   isNext: boolean;
+  /** Layout size inside a typed W×H box (default ROW_W×ROW_H). */
+  w?: number;
+  h?: number;
 }
 
 // Close to the original 528×284 card, a little wider and shorter so the
@@ -364,7 +367,7 @@ const electric = (primary: string, speed: number): React.CSSProperties => ({
 
 // Module level on purpose: defined inside the view, every data update would
 // remount the cards and replay their entrance animations.
-const MatchCard: React.FC<MatchCardProps> = ({ match, index, primary, secondary, isNext }) => {
+const MatchCard: React.FC<MatchCardProps> = ({ match, index, primary, secondary, isNext, w = ROW_W, h = ROW_H }) => {
   const winner: any = useMemo(
     () => computeMatchStandings({ teams: match.teams }).find((t: any) => t.wwcd),
     [match.teams]
@@ -380,8 +383,8 @@ const MatchCard: React.FC<MatchCardProps> = ({ match, index, primary, secondary,
     <motion.div
       className="relative flex-none"
       style={{
-        width: ROW_W,
-        height: ROW_H,
+        width: w,
+        height: h,
         // outer glow lives outside the clip so it isn't cut off
         animation: `sch-glow ${isNext ? 2.2 : 3.6}s ${index * 0.3}s ease-in-out infinite`,
       }}
@@ -550,7 +553,7 @@ const MatchCard: React.FC<MatchCardProps> = ({ match, index, primary, secondary,
           className="absolute top-0 bottom-0 w-[110px] pointer-events-none z-30"
           style={{ left: -160, skewX: -18, background: 'linear-gradient(90deg, transparent, rgba(255,255,255,0.28), transparent)' }}
           initial={{ x: 0 }}
-          animate={{ x: ROW_W + 320 }}
+          animate={{ x: w + 320 }}
           transition={{ delay: index * 0.1 + 0.55, duration: 0.9, ease: 'easeInOut' }}
         />
       </div>
@@ -620,11 +623,11 @@ const HighlightSchedule: React.FC<ScheduleProps> = ({
     (STAGE_W - EDGE * 2) / Math.max(groupW, 1),
     (STAGE_H - EDGE * 2) / Math.max(groupH, 1)
   );
-  // A W×H box typed under the canvas: the cards wrap into the column/row
-  // count that makes them biggest, then scale (up or down) to fill it.
-  const fit = box && n ? fitGrid(n, ROW_W, ROW_H, GAP, box, orientation) : null;
+  // A W×H box typed under the canvas is the schedule's real size: the cards
+  // wrap and stretch so the group fills exactly W×H (shared fillGrid).
+  const fit = box && n ? fillGrid(n, ROW_W, ROW_H, GAP, box, orientation) : null;
   const groupStyle: React.CSSProperties = fit
-    ? { ...gridStyle(fit, ROW_W, ROW_H, GAP, orientation), flex: 'none', transform: `scale(${fit.scale})` }
+    ? fillGridStyle(fit, orientation)
     : { width: groupW, height: groupH, gap: GAP, transform: `scale(${scale})` };
 
   return (
@@ -654,16 +657,21 @@ const HighlightSchedule: React.FC<ScheduleProps> = ({
         className={fit ? '' : `flex flex-none ${horizontal ? 'flex-row' : 'flex-col'}`}
         style={groupStyle}
       >
-        {sortedMatches.map((match, index) => (
-          <MatchCard
-            key={match._id}
-            match={match}
-            index={index}
-            primary={primary}
-            secondary={secondary}
-            isNext={match._id === nextId}
-          />
-        ))}
+        {sortedMatches.map((match, index) => {
+          const card = (
+            <MatchCard
+              key={match._id}
+              match={match}
+              index={index}
+              primary={primary}
+              secondary={secondary}
+              isNext={match._id === nextId}
+              w={fit?.innerW}
+              h={fit?.innerH}
+            />
+          );
+          return fit ? <FillCell key={match._id} fit={fit}>{card}</FillCell> : card;
+        })}
       </div>
 
       {sortedMatches.length === 0 && (

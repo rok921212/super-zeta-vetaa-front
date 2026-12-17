@@ -39,6 +39,9 @@ import SmashPointBar from '../../shared/components/SmashPointBar';
 import { TeamLogo } from '../../shared/components/TeamLogo';
 import { playerPhoto } from '../../shared/playerPhoto.ts';
 import { HelmetHealth, HelmetSwatch, HELMET_RATIO } from '../helmet';
+import { useTopStatsOn } from '../../shared/hooks/logoFlagSwitch';
+import { useTeamAverages, avg1, type TeamAverages } from '../../shared/hooks/teamAverages';
+import { mmss, thousands } from '../kit';
 import {
   FONT, MIN_TEXT, DEF_CHAR, DEF_LOGO, usePalette, fit, Squeeze, TEXT_SHADOW,
   SlantLayer, useThreeStep, useMounted, WIPE_MS, EASE, type Palette,
@@ -54,6 +57,8 @@ interface LiveStatsProps {
   match?: Match | null;
   matchData?: MatchData | null;
   overallData?: any;
+  /** Every match of the round (the #1 STATS averages). */
+  matchDatas?: any[];
 }
 
 /** Points shown in PTS (same helper as Theme9). */
@@ -73,15 +78,16 @@ const ROW_B = 'rgba(26,26,30,.92)';
 const ROW_DEAD = 'rgba(10,10,12,.80)';
 
 /* ---------------- geometry (1920×1080) ---------------- */
-const PANEL_W = 480;
+const PANEL_W = 580;
 const PANEL_RIGHT = 16;
 const PANEL_TOP = 24;
-const HERO_H = 168;
-const HERO_BAR_H = 52;
-const HEADER_H = 34;
-const LEGEND_H = 36;
+const HERO_H = 138;
+const HERO_BAR_H = 56;
+const HEADER_H = 40;
+const LEGEND_H = 42;
 const BOTTOM_RESERVE = 96; // legend + Smash Point bar + margin
-const COL = { rank: 46, logo: 58, alive: 142, recall: 60, pts: 54, elims: 58 };
+// big readable rows (user: "text in theme10 livestats is very small")
+const COL = { rank: 60, logo: 70, alive: 168, recall: 66, pts: 72, elims: 76 };
 const REORDER_MS = 600;
 
 /* ---------------- recall (Rondo) ---------------- */
@@ -104,6 +110,12 @@ const KEYFRAMES = `
   100% { clip-path: polygon(calc(100% + 60px) 0, calc(100% + 60px) 0, 100% 100%, 100% 100%) }
 }
 .t10-elim { animation: t10Elim 2600ms ${EASE} forwards; }
+@keyframes t10Slab { from { clip-path: polygon(0 0, 0 0, -60px 100%, -60px 100%) } to { clip-path: polygon(0 0, calc(100% + 60px) 0, 100% 100%, -60px 100%) } }
+.t10-slab { animation: t10Slab 520ms ${EASE} both; }
+@keyframes t10Stat { from { opacity: 0; transform: translateY(18px) scale(.9) } to { opacity: 1; transform: none } }
+.t10-stat { animation: t10Stat 460ms ${EASE} both; }
+@keyframes t10Shine { 0% { transform: translateX(-120%) skewX(-45deg) } 60%, 100% { transform: translateX(520%) skewX(-45deg) } }
+.t10-shine { animation: t10Shine 5.5s ease-in-out infinite; }
 `;
 
 /* ---------------- small pieces ---------------- */
@@ -183,8 +195,8 @@ const TeamCellsBase = ({ team, rank, rowHeight }: { team: SortedTeam; rank: numb
   const pts = teamPoints(team);
   const tag = String(team.teamTag ?? '').toUpperCase();
 
-  const numFont = Math.max(MIN_TEXT + 2, Math.round(rowHeight * 0.76));
-  const tagFont = Math.max(MIN_TEXT + 2, Math.round(rowHeight * 0.76));
+  const numFont = Math.max(MIN_TEXT + 6, Math.round(rowHeight * 0.84));
+  const tagFont = Math.max(MIN_TEXT + 6, Math.round(rowHeight * 0.86));
   const barH = Math.round(rowHeight * 0.64);
   // helmets: as tall as the row allows, narrowed only when the players don't fit
   const helmetGap = 3;
@@ -194,7 +206,7 @@ const TeamCellsBase = ({ team, rank, rowHeight }: { team: SortedTeam; rank: numb
     const boltW = Math.max(9, Math.min(13, Math.floor((COL.recall - 8 - (n - 1)) / n)));
   const txt = dead ? DEAD_TXT : WHITE;
   const shadow = dead ? '0 1px 2px rgba(0,0,0,.8)' : STRONG_SHADOW;
-  const iconSize = Math.min(32, COL.rank - 10);
+  const iconSize = Math.min(40, COL.rank - 12);
   const cell: React.CSSProperties = { flex: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center' };
 
   return (
@@ -229,13 +241,13 @@ const TeamCellsBase = ({ team, rank, rowHeight }: { team: SortedTeam; rank: numb
 
       {/* tag — big; a long tag is squeezed, never cut */}
       <div style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', padding: '0 6px 0 4px', overflow: 'hidden' }}>
-        <Squeeze style={{ fontSize: fit(tag, tagFont, 7), color: txt, letterSpacing: '0.03em', lineHeight: 1, textShadow: shadow }}>{tag}</Squeeze>
+        <Squeeze style={{ fontSize: fit(tag, tagFont, 8), color: txt, letterSpacing: '0.03em', lineHeight: 1, textShadow: shadow }}>{tag}</Squeeze>
       </div>
 
       {/* alive bars */}
       <div style={{ ...cell, width: COL.alive, gap: helmetGap, background: 'rgba(0,0,0,.22)' }}>
         {players.length === 0 ? (
-          <span style={{ fontSize: MIN_TEXT, color: DEAD_TXT, letterSpacing: '0.12em' }}>MISS</span>
+          <span style={{ fontSize: MIN_TEXT + 4, color: DEAD_TXT, letterSpacing: '0.12em' }}>MISS</span>
         ) : (
           players.map((p) => <HelmetHealth key={p._id} player={p} apiEnabled={apiEnabled} height={helmetH} width={helmetW} />)
         )}
@@ -326,7 +338,7 @@ const TeamRowBase = ({ team, index, rowHeight, transitionReady, recallEvents }: 
 const TeamRow = memo(TeamRowBase);
 
 /* ---------------- hero: the #1 team ---------------- */
-const HERO_PLAYER_W = 150;
+const HERO_PLAYER_W = 140;
 
 const Hero = ({ team }: { team: SortedTeam }) => {
   const { pal } = useContext(T10Context);
@@ -351,7 +363,7 @@ const Hero = ({ team }: { team: SortedTeam }) => {
           }}
         />
         <div style={{ position: 'absolute', right: -40, top: 0, bottom: 0, width: 200, background: 'linear-gradient(90deg, rgba(0,0,0,0), rgba(0,0,0,.35))', transform: 'skewX(-45deg)' }} />
-        <span style={{ position: 'absolute', left: 14, top: 8, fontFamily: FONT, fontSize: 86, lineHeight: 1, color: WHITE, textShadow: '0 4px 10px rgba(0,0,0,.4)' }}>#1</span>
+        <span style={{ position: 'absolute', left: 14, top: 8, fontFamily: FONT, fontSize: 92, lineHeight: 1, color: WHITE, textShadow: '0 4px 10px rgba(0,0,0,.4)' }}>#1</span>
         {players.map((p, i) => (
           <img
             key={p._id}
@@ -367,6 +379,7 @@ const Hero = ({ team }: { team: SortedTeam }) => {
           />
         ))}
         <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 40, background: 'linear-gradient(180deg, rgba(0,0,0,0), rgba(0,0,0,.55))' }} />
+        <div className="t10-shine" style={{ position: 'absolute', top: -20, bottom: -20, left: 0, width: 90, background: 'linear-gradient(90deg, rgba(255,255,255,0), rgba(255,255,255,.22), rgba(255,255,255,0))', pointerEvents: 'none' }} />
       </div>
       {/* name bar */}
       <div
@@ -376,14 +389,87 @@ const Hero = ({ team }: { team: SortedTeam }) => {
         }}
       >
         {team.hasOutsideBlueCircle && !dead && <ZoneWash />}
-        <TeamLogo logo={team.teamLogo} flag={team.teamFlag} fallback={DEF_LOGO} alt="" style={{ width: 40, height: 40, objectFit: 'contain', flex: 'none' }} />
+        <TeamLogo logo={team.teamLogo} flag={team.teamFlag} fallback={DEF_LOGO} alt="" style={{ width: 46, height: 46, objectFit: 'contain', flex: 'none' }} />
         <div style={{ flex: 1, minWidth: 0, overflow: 'hidden' }}>
-          <Squeeze style={{ fontFamily: FONT, fontSize: fit(name, 38, 16), color: WHITE, lineHeight: 1, textShadow: TEXT_SHADOW }}>{name}</Squeeze>
+          <Squeeze style={{ fontFamily: FONT, fontSize: fit(name, 44, 18), color: WHITE, lineHeight: 1, textShadow: TEXT_SHADOW }}>{name}</Squeeze>
         </div>
-        <span style={{ fontFamily: FONT, fontSize: 34, color: WHITE, lineHeight: 1, flex: 'none' }}>
-          {pts} <span style={{ fontSize: 22, opacity: 0.85 }}>PTS</span>
+        <span style={{ fontFamily: FONT, fontSize: 42, color: WHITE, lineHeight: 1, flex: 'none' }}>
+          {pts} <span style={{ fontSize: 26, opacity: 0.85 }}>PTS</span>
         </span>
       </div>
+    </div>
+  );
+};
+
+/* ---------------- #1 STATS (DisplayHud switch) ---------------- */
+// Reference: TEAM STATS (WWCD · AVG.ELIMS · AVG.PTS · AVG.DAMAGE), then one
+// block per player (name bar + AVG.ELIMS · AVG.DAMAGE · AVG.SURV.TIME).
+// Averages over the round's played matches (shared/hooks/teamAverages).
+const STATS_TITLE_H = 44;
+const TEAM_STATS_H = 112;
+const PLAYER_NAME_H = 40;
+const PLAYER_STATS_H = 76;
+export const topStatsHeight = (players: number) =>
+  STATS_TITLE_H + TEAM_STATS_H + Math.max(0, players) * (PLAYER_NAME_H + PLAYER_STATS_H);
+
+const StatCell = ({ value, label, size, delay, pal }: { value: string; label: string; size: number; delay: number; pal: Palette }) => (
+  <div
+    className="t10-stat"
+    style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 6, animationDelay: `${delay}ms` }}
+  >
+    <span style={{ fontSize: size, lineHeight: 0.9, color: WHITE, textShadow: STRONG_SHADOW, fontVariantNumeric: 'tabular-nums' }}>{value}</span>
+    <span style={{ fontSize: MIN_TEXT + 2, lineHeight: 1, color: pal.onBlack, letterSpacing: '0.05em' }}>{label}</span>
+  </div>
+);
+
+const Divider = () => <div style={{ width: 2, alignSelf: 'stretch', margin: '14px 0', background: 'rgba(255,255,255,.22)', transform: 'skewX(-12deg)' }} />;
+
+const TopStatsBlock = ({ stats }: { stats: TeamAverages }) => {
+  const { pal } = useContext(T10Context);
+  const players = stats.players.slice(0, 4);
+  return (
+    <div style={{ fontFamily: FONT, lineHeight: 1 }}>
+      <div
+        className="t10-slab"
+        style={{
+          height: STATS_TITLE_H, display: 'flex', alignItems: 'center', padding: '0 16px', fontSize: 32, color: WHITE,
+          background: `linear-gradient(90deg, ${pal.block}, ${pal.dark})`, letterSpacing: '0.04em',
+        }}
+      >
+        TEAM STATS
+        <span style={{ marginLeft: 'auto', fontSize: MIN_TEXT + 2, opacity: 0.85 }}>{stats.matches} {stats.matches === 1 ? 'MATCH' : 'MATCHES'}</span>
+      </div>
+      <div style={{ height: TEAM_STATS_H, display: 'flex', alignItems: 'stretch', background: 'linear-gradient(180deg, rgba(10,10,14,.94), rgba(30,8,10,.94))' }}>
+        <StatCell pal={pal} value={String(stats.wwcd)} label="WWCD" size={58} delay={120} />
+        <Divider />
+        <StatCell pal={pal} value={avg1(stats.avgElims)} label="AVG.ELIMS" size={58} delay={190} />
+        <Divider />
+        <StatCell pal={pal} value={avg1(stats.avgPts)} label="AVG.PTS" size={58} delay={260} />
+        <Divider />
+        <StatCell pal={pal} value={thousands(stats.avgDamage)} label="AVG.DAMAGE" size={58} delay={330} />
+      </div>
+      {players.map((p, i) => (
+        <div key={p.key}>
+          <div
+            className="t10-slab"
+            style={{
+              height: PLAYER_NAME_H, display: 'flex', alignItems: 'center', padding: '0 16px', animationDelay: `${380 + i * 120}ms`,
+              background: `linear-gradient(90deg, ${pal.block} 0%, ${pal.blockEdge} 70%, rgba(0,0,0,0) 100%)`,
+            }}
+          >
+            <div style={{ flex: 1, minWidth: 0, overflow: 'hidden' }}>
+              <Squeeze style={{ fontSize: fit(p.playerName.toUpperCase(), 32, 16), color: WHITE, textShadow: STRONG_SHADOW }}>{p.playerName.toUpperCase()}</Squeeze>
+            </div>
+          </div>
+          <div style={{ height: PLAYER_STATS_H, display: 'flex', alignItems: 'stretch', background: i % 2 ? ROW_B : ROW_A }}>
+            <StatCell pal={pal} value={avg1(p.avgElims)} label="AVG.ELIMS" size={46} delay={440 + i * 120} />
+            <Divider />
+            <StatCell pal={pal} value={thousands(p.avgDamage)} label="AVG.DAMAGE" size={46} delay={480 + i * 120} />
+            <Divider />
+            <StatCell pal={pal} value={mmss(p.avgSurvival)} label="AVG.SURV.TIME" size={46} delay={520 + i * 120} />
+          </div>
+        </div>
+      ))}
     </div>
   );
 };
@@ -397,7 +483,7 @@ const Key = ({ swatch, label }: { swatch: React.ReactNode; label: string }) => (
 );
 
 /* ---------------- main ---------------- */
-const LiveStats: React.FC<LiveStatsProps> = ({ tournament, round, match, matchData, overallData }) => {
+const LiveStats: React.FC<LiveStatsProps> = ({ tournament, round, match, matchData, overallData, matchDatas }) => {
   const sortedTeams: SortedTeam[] = useSortedTeams(matchData, overallData, 'liveUntilDead');
   const recallEvents = useRecallEvents(matchData, match);
   const recallInfo = useRecallsUsed(matchData, match, recallEvents);
@@ -406,11 +492,23 @@ const LiveStats: React.FC<LiveStatsProps> = ({ tournament, round, match, matchDa
   const apiEnabled = round?.apiEnable === true;
   const isRondo = isRondoMap(match?.map);
   const ctx = useMemo<Ctx>(() => ({ pal, observedId, apiEnabled }), [pal, observedId, apiEnabled]);
+  // #1 STATS: the leader's row only, then its team + player averages
+  const topStatsOn = useTopStatsOn();
+  const leader = sortedTeams[0];
+  // No finished match yet (first game) → average over this match so the switch still shows the 4 players.
+  const statsSource = useMemo(() => {
+    const played = (matchDatas || []).filter(Boolean);
+    const curId = String((matchData as any)?._id ?? '');
+    const hasCurrent = played.some((m: any) => String(m?._id ?? '') === curId);
+    return matchData && !hasCurrent ? [...played, matchData] : played;
+  }, [matchDatas, matchData]);
+  const leaderStats = useTeamAverages(statsSource, String(leader?.teamId ?? leader?._id ?? ''), leader?.players);
+  const showTop = topStatsOn && !!leaderStats;
 
   const listTop = PANEL_TOP + HERO_H + HERO_BAR_H + HEADER_H;
   const rowHeight = useMemo(() => {
     const avail = 1080 - listTop - BOTTOM_RESERVE;
-    return Math.max(30, Math.min(46, Math.floor(avail / Math.max(1, sortedTeams.length))));
+    return Math.max(34, Math.min(58, Math.floor(avail / Math.max(1, sortedTeams.length))));
   }, [listTop, sortedTeams.length]);
 
   const [transitionReady, setTransitionReady] = useState(false);
@@ -430,8 +528,11 @@ const LiveStats: React.FC<LiveStatsProps> = ({ tournament, round, match, matchDa
   }
 
   const topTeam = sortedTeams[0];
-  const panelH = HERO_H + HERO_BAR_H + HEADER_H + sortedTeams.length * rowHeight + LEGEND_H;
-  const head: React.CSSProperties = { fontFamily: FONT, fontSize: 22, color: '#111', letterSpacing: '0.06em', textAlign: 'center', flex: 'none', lineHeight: 1 };
+  const listTeams = showTop ? sortedTeams.slice(0, 1) : sortedTeams;
+  const listRowH = showTop ? 58 : rowHeight;
+  const statsH = showTop ? topStatsHeight(Math.min(4, leaderStats!.players.length)) : 0;
+  const panelH = HERO_H + HERO_BAR_H + HEADER_H + listTeams.length * listRowH + statsH + LEGEND_H;
+  const head: React.CSSProperties = { fontFamily: FONT, fontSize: 27, color: '#111', letterSpacing: '0.06em', textAlign: 'center', flex: 'none', lineHeight: 1 };
 
   return (
     <T10Context.Provider value={ctx}>
@@ -451,23 +552,24 @@ const LiveStats: React.FC<LiveStatsProps> = ({ tournament, round, match, matchDa
                 <span style={{ ...head, width: COL.pts }}>PTS</span>
                 <span style={{ ...head, width: COL.elims }}>ELIMS</span>
               </div>
-              <div style={{ position: 'relative', height: sortedTeams.length * rowHeight, opacity: s3 ? 1 : 0, transition: `opacity ${WIPE_MS}ms ${EASE}` }}>
-                {sortedTeams.map((team, i) => (
+              <div style={{ position: 'relative', height: listTeams.length * listRowH, opacity: s3 ? 1 : 0, transition: `opacity ${WIPE_MS}ms ${EASE}` }}>
+                {listTeams.map((team, i) => (
                   <TeamRow
                     // matchId in the key: rows remount on a match switch, no state leaks
                     key={`${matchData._id ?? 'nomatch'}:${team._id}`}
                     team={team}
                     index={i}
-                    rowHeight={rowHeight}
+                    rowHeight={listRowH}
                     transitionReady={transitionReady}
                     recallEvents={recallEvents}
                   />
                 ))}
               </div>
+              {showTop && <TopStatsBlock key={String(leader?.teamId ?? leader?._id)} stats={leaderStats!} />}
               <div
                 style={{
                   height: LEGEND_H, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: isRondo ? 14 : 20,
-                  background: '#000', color: WHITE, fontFamily: FONT, fontSize: MIN_TEXT, letterSpacing: '0.06em', lineHeight: 1,
+                  background: '#000', color: WHITE, fontFamily: FONT, fontSize: MIN_TEXT + 4, letterSpacing: '0.06em', lineHeight: 1,
                   boxShadow: `inset 0 3px 0 ${pal.block}`,
                 }}
               >
@@ -478,7 +580,7 @@ const LiveStats: React.FC<LiveStatsProps> = ({ tournament, round, match, matchDa
               </div>
             </SlantLayer>
             {/* Smash Point under the legend: only when set for this match */}
-            <div style={{ position: 'absolute', top: panelH + 14, right: 0, width: 420 }}>
+            <div style={{ position: 'absolute', top: panelH + 14, right: 0, width: 480 }}>
               <SmashPointBar match={match} tournament={tournament} height={38} />
             </div>
           </div>

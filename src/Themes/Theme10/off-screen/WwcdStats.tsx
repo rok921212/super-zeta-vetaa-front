@@ -16,7 +16,7 @@ import React, { useMemo, useState } from 'react';
 import { computeMatchStandings } from '../../shared/hooks/officialStandings';
 import { usePalette } from '../shell';
 import {
-  Backdrop, Title, Photo, Stat, Stage, Slab, TeamMark, useAfter, useSteps, demoTeams, thousands, num,
+  Title, Photo, Stat, Stage, Slab, TeamMark, useAfter, useSteps, demoTeams, thousands, num,
   FONT, Squeeze, fit, TEXT_SHADOW, type RoundLike, type MatchLike,
 } from '../kit';
 
@@ -48,7 +48,6 @@ const WwcdStats: React.FC<Props> = ({ tournament, round, match, matchData, match
 
   return (
     <Stage pal={pal} onPreview={() => { if (!real) setDemo(true); setRun((r) => r + 1); }}>
-      <Backdrop pal={pal} />
       <div style={{ position: 'absolute', left: 0, right: 0, top: 54, display: 'flex', justifyContent: 'center' }}>
         <Title white="WWCD TEAM" colour="STATS" pal={pal} round={round} match={match} total={matches?.length} on={head} />
       </div>

@@ -576,6 +576,7 @@ const Match: React.FC = () => {
               </button>
               <button
                 className={showAddForm ? 'm-btn-ghost' : 'm-btn-primary'}
+                data-onboarding="add-match"
                 onClick={() => setShowAddForm(p => !p)}
                 disabled={matchLimitReached && !showAddForm}
                 title={matchLimitReached ? 'You have reached the maximum match limit' : undefined}

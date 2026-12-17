@@ -3,8 +3,8 @@
 // TOTAL POINTS RANKING, MVP). Presentation only: data comes from the shared
 // hooks (Themes/shared), as Themes/shared/ARCHITECTURE_AUDIT.md requires.
 //
-//   Backdrop   dark navy, the primary colour glowing in from the left and the
-//              secondary from the right, faint 45° stripes
+//   (no built-in backdrop: every full-screen overlay is transparent, the
+//    producer puts their own background behind it in OBS)
 //   Title      "WWCD TEAM" white + "STATS" in the theme colour, and under it
 //              the [ROUND · DAY n] / [MATCH n / total] tags
 //   Photo      player photo with the dimmed black fade at its foot
@@ -14,11 +14,11 @@ import React, { useEffect, useRef, useState } from 'react';
 import { TeamLogo } from '../shared/components/TeamLogo';
 import { playerPhoto } from '../shared/playerPhoto.ts';
 import {
-  FONT, MIN_TEXT, DEF_CHAR, DEF_LOGO, Squeeze, fit, TEXT_SHADOW, SlantLayer, SlantContent,
+  FONT, MIN_TEXT, DEF_CHAR, DEF_LOGO, Squeeze, FitText, fit, TEXT_SHADOW, SlantLayer, SlantContent,
   useThreeStep, WIPE_MS, EASE, PreviewButton, type Palette,
 } from './shell';
 
-export { FONT, MIN_TEXT, DEF_CHAR, DEF_LOGO, Squeeze, fit, TEXT_SHADOW, WIPE_MS, EASE };
+export { FONT, MIN_TEXT, DEF_CHAR, DEF_LOGO, Squeeze, FitText, fit, TEXT_SHADOW, WIPE_MS, EASE };
 
 /* ---------------- labels ---------------- */
 export interface RoundLike { roundName?: string; day?: string | number }
@@ -94,19 +94,14 @@ export const KIT_KEYFRAMES = `
 @keyframes t10Glow { 0%,100% { opacity: .55 } 50% { opacity: .85 } }
 .t10-rise { animation: t10Rise 620ms ${EASE} both; }
 .t10-fade { animation: t10Fade 520ms ease both; }
+@keyframes t10Shine { 0%, 62% { transform: translateX(-160%) skewX(-45deg) } 100% { transform: translateX(1200%) skewX(-45deg) } }
+.t10-shine { animation: t10Shine 6.5s ease-in-out infinite; }
+@keyframes t10Bar { from { transform: scaleX(0) } to { transform: scaleX(1) } }
+@keyframes t10Letter { from { opacity: 0; transform: translateY(-30px) skewX(-12deg) } to { opacity: 1; transform: none } }
 `;
 
-/** Full-screen dark backdrop with the primary / secondary glows. */
-export function Backdrop({ pal, on = true }: { pal: Palette; on?: boolean }) {
-  return (
-    <div style={{ position: 'absolute', inset: 0, overflow: 'hidden', opacity: on ? 1 : 0, transition: 'opacity 500ms ease' }}>
-      <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg, #04050b 0%, #0a0d1c 55%, #05060c 100%)' }} />
-      <div style={{ position: 'absolute', left: -260, top: -120, width: 900, height: 1320, background: `radial-gradient(closest-side, ${pal.block}, rgba(0,0,0,0))`, opacity: 0.55, animation: 't10Glow 6s ease-in-out infinite' }} />
-      <div style={{ position: 'absolute', right: -300, top: 80, width: 960, height: 1200, background: `radial-gradient(closest-side, ${pal.accent}, rgba(0,0,0,0))`, opacity: 0.45, animation: 't10Glow 7s ease-in-out infinite 1s' }} />
-      <div style={{ position: 'absolute', inset: 0, background: 'repeating-linear-gradient(135deg, rgba(255,255,255,.035) 0 2px, rgba(255,255,255,0) 2px 46px)' }} />
-    </div>
-  );
-}
+/** Titles sit straight on the stream (no backdrop): a deeper shadow keeps them readable. */
+const TITLE_SHADOW = '0 4px 0 rgba(0,0,0,.35), 0 0 24px rgba(0,0,0,.55)';
 
 /** Big two-part heading + the round / match tags under it. */
 export function Title({
@@ -126,9 +121,16 @@ export function Title({
           opacity: on ? 1 : 0, transform: on ? 'none' : 'translateY(-24px) skewX(-6deg)', transition: `opacity ${WIPE_MS}ms ${EASE}, transform ${WIPE_MS}ms ${EASE}`,
         }}
       >
-        <span style={{ color: '#fff' }}>{white} </span>
-        <span style={{ color: pal.onBlack }}>{colour}</span>
+        <span style={{ color: '#fff', textShadow: TITLE_SHADOW, display: 'inline-block', animation: on ? `t10Letter 520ms ${EASE} both` : undefined }}>{white}&nbsp;</span>
+        <span style={{ color: pal.onBlack, textShadow: TITLE_SHADOW, display: 'inline-block', animation: on ? `t10Letter 520ms ${EASE} 140ms both` : undefined }}>{colour}</span>
       </div>
+      <div
+        style={{
+          height: 6, width: '62%', marginTop: 8, background: `linear-gradient(90deg, ${pal.block}, ${pal.accent})`,
+          transformOrigin: align === 'right' ? 'right center' : align === 'left' ? 'left center' : 'center',
+          transform: on ? 'scaleX(1)' : 'scaleX(0)', transition: `transform 700ms ${EASE} 260ms`,
+        }}
+      />
       {(r || m) && (
         <div style={{ display: 'flex', gap: 6, marginTop: 10, opacity: on ? 1 : 0, transition: `opacity ${WIPE_MS}ms ease 200ms` }}>
           {r && <span style={{ background: pal.block, color: '#fff', fontSize: 30, lineHeight: 1, padding: '6px 14px' }}>{r}</span>}
@@ -174,15 +176,22 @@ export function Stat({ value, label, pal, size = 58, align = 'flex-start', on = 
   );
 }
 
-/** Team logo (switching logo ↔ flag) + tag. */
-export function TeamMark({ logo, flag, tag, size = 56, font = 44, color = '#fff' }: {
-  logo?: string; flag?: string; tag?: string; size?: number; font?: number; color?: string;
+/** Team logo (switching logo ↔ flag) + tag — or, with `name`, the full team
+ *  name, whose font shrinks (measured) to stop `gapRight` px short of the
+ *  next column instead of running into it. */
+export function TeamMark({ logo, flag, tag, name, size = 56, font = 44, color = '#fff', gapRight = 24 }: {
+  logo?: string; flag?: string; tag?: string; name?: string; size?: number; font?: number; color?: string; gapRight?: number;
 }) {
   const t = String(tag ?? '').toUpperCase();
+  const full = String(name ?? '').trim().toUpperCase();
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0, fontFamily: FONT }}>
       <TeamLogo logo={logo} flag={flag} fallback={DEF_LOGO} alt="" style={{ width: size, height: size, objectFit: 'contain', flex: 'none' }} />
-      {t && (
+      {full ? (
+        <div style={{ flex: 1, minWidth: 0, overflow: 'hidden', paddingRight: gapRight }}>
+          <FitText text={full} base={font} style={{ color, lineHeight: 1, textShadow: TEXT_SHADOW }} />
+        </div>
+      ) : t && (
         <div style={{ minWidth: 0, overflow: 'hidden' }}>
           <Squeeze style={{ fontSize: fit(t, font, 8), color, lineHeight: 1, textShadow: TEXT_SHADOW }}>{t}</Squeeze>
         </div>
@@ -192,8 +201,10 @@ export function TeamMark({ logo, flag, tag, size = 56, font = 44, color = '#fff'
 }
 
 /** A panel that opens in the three slanted steps: black slab → `bg` → content. */
-export function Slab({ w, h, s, bg, children, style, offset = 10 }: {
+export function Slab({ w, h, s, bg, children, style, offset = 10, shine = true }: {
   w: number; h: number; s: [boolean, boolean, boolean]; bg: string; children?: React.ReactNode; style?: React.CSSProperties; offset?: number;
+  /** A soft light sweeping across the panel every few seconds once it is open. */
+  shine?: boolean;
 }) {
   return (
     <div style={{ position: 'absolute', width: w, height: h, ...style }}>
@@ -204,6 +215,12 @@ export function Slab({ w, h, s, bg, children, style, offset = 10 }: {
       )}
       <SlantLayer open={s[1]} w={w} h={h} style={{ background: bg }}>
         <SlantContent open={s[2]}>{children}</SlantContent>
+        {shine && s[2] && (
+          <div
+            className="t10-shine"
+            style={{ position: 'absolute', top: -20, bottom: -20, left: 0, width: Math.max(60, Math.round(h * 0.6)), background: 'linear-gradient(90deg, rgba(255,255,255,0), rgba(255,255,255,.16), rgba(255,255,255,0))', pointerEvents: 'none' }}
+          />
+        )}
       </SlantLayer>
     </div>
   );

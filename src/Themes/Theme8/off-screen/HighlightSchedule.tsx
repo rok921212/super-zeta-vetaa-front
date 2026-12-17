@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { isWinningPlacement } from '../../shared/hooks/officialStandings';
 import { TeamLogo } from '../../shared/components/TeamLogo';
-import { useScheduleBoxSize, fitGrid, gridStyle, ScheduleSizeInputs } from '../../shared/scheduleBox';
+import { useScheduleBoxSize, fillGrid, fillGridStyle, FillCell, ScheduleSizeInputs } from '../../shared/scheduleBox';
 
 // THEME8 "WHITE LABEL" — Highlight Schedule (corner widget, 1920×1080, ≤ 6 matches).
 // Made for the highlights screen: no heading, compact cards in the LEFT CORNER.
@@ -121,7 +121,6 @@ const MAX_MATCHES = 6;
 const CARD_W = 292; // 6 cards in a row still fit inside 1920 (6×292 + 5×14 + 40 = 1862)
 const CARD_H = 152;
 const MAP_H = 58;
-const BODY_H = CARD_H - MAP_H; // 94
 const GAP = 14;
 const MARGIN = 40; // distance from the canvas edges
 const NUM_W = 96;
@@ -259,7 +258,10 @@ const MatchCard: React.FC<{
   run: number;
   primary: string;
   secondary: string;
-}> = ({ v, order, isNext, layout, run, primary, secondary }) => {
+  /** Layout size inside a typed W×H box. */
+  w?: number;
+  h?: number;
+}> = ({ v, order, isNext, layout, run, primary, secondary, w = CARD_W, h = CARD_H }) => {
   const inAt = T_FIRST + order * STAGGER;
   const shown = useAfter(inAt, run);
   const open = useAfter(inAt + IN_MS + FACE_HOLD, run);
@@ -279,8 +281,8 @@ const MatchCard: React.FC<{
     <div
       style={{
         position: 'relative',
-        width: CARD_W,
-        height: CARD_H,
+        width: w,
+        height: h,
         flex: 'none',
         transform: shown ? 'none' : hidden,
         opacity: shown ? 1 : 0,
@@ -335,9 +337,9 @@ const MatchCard: React.FC<{
             transition: `${layout === 'vertical' ? 'width' : 'height'} ${OPEN_MS}ms cubic-bezier(.65,0,.25,1)`,
           }}
         >
-          <div style={{ position: 'absolute', left: 0, top: 0, width: CARD_W, height: CARD_H, background: WHITE }}>
+          <div style={{ position: 'absolute', left: 0, top: 0, width: w, height: h, background: WHITE }}>
             {/* map band */}
-            <div style={{ position: 'absolute', left: 0, top: 0, width: CARD_W, height: MAP_H }}>
+            <div style={{ position: 'absolute', left: 0, top: 0, width: w, height: MAP_H }}>
               <MapBand map={v.map} />
               {/* match number chip */}
               <div
@@ -381,7 +383,7 @@ const MatchCard: React.FC<{
             </div>
 
             {/* body */}
-            <div style={{ position: 'absolute', left: 0, top: MAP_H, width: CARD_W, height: BODY_H, display: 'flex', alignItems: 'stretch' }}>
+            <div style={{ position: 'absolute', left: 0, top: MAP_H, width: w, height: h - MAP_H, display: 'flex', alignItems: 'stretch' }}>
               <div style={{ width: 6, flex: 'none', background: live ? primary : '#C9C9CF' }} />
               <div
                 style={{
@@ -587,15 +589,14 @@ const HighlightSchedule: React.FC<ScheduleProps> = ({
 
   // block position: column → top-left corner · row → bottom-left
   const n = views.length;
-  // A W×H box typed under the canvas: the cards wrap into the column/row
-  // count that makes them biggest and scale (up or down) to fill the box,
+  // A W×H box typed under the canvas is the schedule's real size: the cards
+  // wrap and stretch to fill exactly W×H (shared fillGrid),
   // still anchored to the same corner.
-  const fit = box && n ? fitGrid(n, CARD_W, CARD_H, GAP, box, layout) : null;
+  const fit = box && n ? fillGrid(n, CARD_W, CARD_H, GAP, box, layout) : null;
   const blockStyle: React.CSSProperties = fit
     ? {
         position: 'absolute', left: MARGIN, ...(layout === 'vertical' ? { top: MARGIN } : { bottom: MARGIN }),
-        ...gridStyle(fit, CARD_W, CARD_H, GAP, layout),
-        transform: `scale(${fit.scale})`, transformOrigin: layout === 'vertical' ? 'top left' : 'bottom left',
+        ...fillGridStyle(fit, layout),
       }
     : layout === 'vertical'
       ? { position: 'absolute', left: MARGIN, top: MARGIN, display: 'flex', flexDirection: 'column', gap: GAP }
@@ -620,18 +621,23 @@ const HighlightSchedule: React.FC<ScheduleProps> = ({
     <div style={{ width: 1920, height: 1080, position: 'relative', overflow: 'visible', fontFamily: FONT, fontWeight: 700 }}>
       {(round || demo) && n > 0 && (
         <div key={`list-${run}-${layout}`} style={blockStyle}>
-          {views.map((v, i) => (
-            <MatchCard
-              key={v.key}
-              v={v}
-              order={i}
-              isNext={i === nextIndex}
-              layout={layout}
-              run={run}
-              primary={primary}
-              secondary={tournament.secondaryColor || primary}
-            />
-          ))}
+          {views.map((v, i) => {
+            const card = (
+              <MatchCard
+                key={v.key}
+                v={v}
+                order={i}
+                isNext={i === nextIndex}
+                layout={layout}
+                run={run}
+                primary={primary}
+                secondary={tournament.secondaryColor || primary}
+                w={fit?.innerW}
+                h={fit?.innerH}
+              />
+            );
+            return fit ? <FillCell key={v.key} fit={fit}>{card}</FillCell> : card;
+          })}
         </div>
       )}
 

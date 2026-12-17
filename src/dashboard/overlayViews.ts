@@ -1,6 +1,7 @@
 // The overlay views DisplayHud offers, shared with the Designer (a custom
 // theme's slots use these same keys). Keep the flat key list in step with
-// Render_hosted/test-back/controller/customTheme.controller.js VIEW_KEYS.
+// Render_hosted/test-back/controller/customTheme.controller.js VIEW_KEYS
+// (built-in-only groups, BUILT_IN_ONLY_GROUPS, are not in that list).
 //
 // `themes` on a view restricts which BUILT-IN themes show that tile at all.
 // Omit it and the view is assumed universal. This is what stops an operator
@@ -21,8 +22,8 @@ export const VIEW_GROUPS: OverlayViewGroup[] = [
       { key: 'intro', label: 'Intro' },
       { key: 'LiveStats', label: 'Live Stats' },
       { key: 'LiveFrags', label: 'Live Frags' },
-      { key: 'LiveData', label: 'Live Data', themes: ['Theme2', 'Theme6', 'Theme7', 'Theme8', 'Theme9'] },
-      { key: 'Recall', label: 'Recall', themes: ['Theme6', 'Theme7', 'Theme8', 'Theme9'] },
+      { key: 'LiveData', label: 'Live Data', themes: ['Theme2', 'Theme6', 'Theme7', 'Theme8', 'Theme9', 'Theme11', 'Theme12'] },
+      { key: 'Recall', label: 'Recall', themes: ['Theme6', 'Theme7', 'Theme8', 'Theme9', 'Theme11', 'Theme12'] },
       // One file per theme (Themes/ThemeN/on-screen/airdrop.tsx); local game feed only.
       { key: 'AirdropInfo', label: 'Airdrop Info' },
     ],
@@ -38,7 +39,7 @@ export const VIEW_GROUPS: OverlayViewGroup[] = [
     id: 'h2h', label: 'Post match — this match', hint: 'Results for the selected match', requires: 'live',
     views: [
       { key: 'mvp', label: 'MVP' },
-      { key: 'Achive', label: 'Player Summary', themes: ['Theme6', 'Theme7', 'Theme8', 'Theme9'] },
+      { key: 'Achive', label: 'Player Summary', themes: ['Theme6', 'Theme7', 'Theme8', 'Theme9', 'Theme11', 'Theme12'] },
       { key: 'WwcdStats', label: 'WWCD Stats' },
       { key: 'WwcdSummary', label: 'WWCD Summary' },
       { key: 'MatchSummary', label: 'Match Summary' },
@@ -64,7 +65,18 @@ export const VIEW_GROUPS: OverlayViewGroup[] = [
       { key: 'highlightPoints', label: 'Highlight Points' },
       { key: 'slots', label: 'Slots' },
       { key: 'RosterShowCase', label: 'Roster Showcase' },
-      { key: 'PlayerSwitch', label: 'Player Switch', themes: ['Theme4', 'Theme5', 'Theme6', 'Theme7', 'Theme8', 'Theme9'] },
+      { key: 'PlayerSwitch', label: 'Player Switch', themes: ['Theme4', 'Theme5', 'Theme6', 'Theme7', 'Theme8', 'Theme9', 'Theme11', 'Theme12'] },
+    ],
+  },
+  {
+    // Theme11 only: picked by hand in the Manual controller tab (ManualControl.tsx),
+    // pushed over the local relay (manualPick.ts). Not Designer slots (VIEW_OPTIONS).
+    id: 'manual', label: 'Manual', hint: 'Picked by hand in the controller', requires: 'live',
+    views: [
+      { key: 'ManualPhoto1', label: 'Manual Photo · Link 1', themes: ['Theme11'] },
+      { key: 'ManualPhoto2', label: 'Manual Photo · Link 2', themes: ['Theme11'] },
+      { key: 'ManualLogo1', label: 'Manual Logo · Link 1', themes: ['Theme11'] },
+      { key: 'ManualLogo2', label: 'Manual Logo · Link 2', themes: ['Theme11'] },
     ],
   },
   {
@@ -105,9 +117,12 @@ export const DESKTOP_VIEWS: OverlayView[] = [
   { key: 'DesktopTeamSlots', label: 'Desktop · Team Slots' },
 ];
 
-/** Every view a custom-theme slot can use (no schedule views: those are built-in only). */
+/** Groups that are built-in only: never a custom-theme (Designer) slot. */
+export const BUILT_IN_ONLY_GROUPS: ReadonlySet<string> = new Set(['schedule', 'manual']);
+
+/** Every view a custom-theme slot can use (no schedule / manual views: those are built-in only). */
 export const VIEW_OPTIONS: OverlayView[] = [
-  ...VIEW_GROUPS.filter((g) => g.id !== 'schedule').flatMap((g) => g.views.map(({ key, label }) => ({ key, label }))),
+  ...VIEW_GROUPS.filter((g) => !BUILT_IN_ONLY_GROUPS.has(g.id)).flatMap((g) => g.views.map(({ key, label }) => ({ key, label }))),
   ...CUSTOM_VIEWS,
   ...DESKTOP_VIEWS,
 ];

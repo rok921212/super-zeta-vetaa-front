@@ -2,9 +2,9 @@
 //
 // The operator types a WIDTH and HEIGHT (px, on the 1920×1080 canvas) in the
 // two boxes under the 1080 line, next to Vertical / Horizontal. The schedule
-// then fits itself into that box: the cards keep their shape and scale up or
-// down as one, and themes with plain card lists also wrap into more columns
-// (vertical) or rows (horizontal) when that lets the cards be bigger.
+// then becomes exactly that size (fillGrid + FillCell): the cards stretch to
+// the new width / height (wrapping into more columns or rows when that keeps
+// their shape closer), they do not just zoom at their own aspect.
 // Both boxes empty = the theme's own default size.
 //
 //   priority: ?scheduleW=…&scheduleH=… URL params › last value typed
@@ -115,6 +115,78 @@ export function fitGrid(n: number, cardW: number, cardH: number, gap: number, bo
   }
   return best!;
 }
+
+/**
+ * The typed box is the schedule's REAL outer size: the cards stretch so the
+ * grid fills exactly W×H (wider box → wider cards, taller box → taller
+ * cards), instead of the whole block zooming at its own aspect.
+ *
+ * Each card is laid out at innerW×innerH (its own px — it reflows to that
+ * shape) and scaled by `k` so text keeps a sane size: k is the smaller of the
+ * two stretch factors, so the card's shorter side keeps its design size
+ * relation and only the other side grows.
+ */
+export interface FillFit {
+  cols: number; rows: number; gap: number;
+  /** One cell on the canvas. */
+  cellW: number; cellH: number;
+  /** Text/size scale of a card. */
+  k: number;
+  /** The card's own layout size (cell / k). */
+  innerW: number; innerH: number;
+  /** = the typed box. */
+  width: number; height: number;
+}
+
+export function fillGrid(n: number, natW: number, natH: number, gap: number, box: ScheduleBoxSize, layout: 'vertical' | 'horizontal'): FillFit {
+  const count = Math.max(n, 1);
+  const natAspect = natW / natH;
+  let best: FillFit | null = null;
+  let bestErr = Infinity;
+  for (let wraps = 1; wraps <= count; wraps++) {
+    const per = Math.ceil(count / wraps);
+    if (wraps > 1 && Math.ceil(count / (wraps - 1)) === per) continue;
+    const cols = layout === 'vertical' ? wraps : per;
+    const rows = layout === 'vertical' ? per : wraps;
+    const cellW = (box.w - (cols - 1) * gap) / cols;
+    const cellH = (box.h - (rows - 1) * gap) / rows;
+    if (cellW < 20 || cellH < 20) continue;
+    // least change of card shape wins; ties go to fewer wraps
+    const err = Math.abs(Math.log(cellW / cellH / natAspect));
+    if (err < bestErr - 1e-6) {
+      bestErr = err;
+      const k = Math.max(0.2, Math.min(cellW / natW, cellH / natH));
+      best = { cols, rows, gap, cellW, cellH, k, innerW: cellW / k, innerH: cellH / k, width: box.w, height: box.h };
+    }
+  }
+  if (!best) {
+    const cellW = Math.max(20, box.w), cellH = Math.max(20, (box.h - (count - 1) * gap) / count);
+    const k = Math.max(0.2, Math.min(cellW / natW, cellH / natH));
+    best = { cols: 1, rows: count, gap, cellW, cellH, k, innerW: cellW / k, innerH: cellH / k, width: box.w, height: box.h };
+  }
+  return best;
+}
+
+/** Grid container for a FillFit — exactly the typed W×H, no transform. */
+export const fillGridStyle = (fit: FillFit, layout: 'vertical' | 'horizontal'): React.CSSProperties => ({
+  display: 'grid',
+  gridTemplateColumns: `repeat(${fit.cols}, ${fit.cellW}px)`,
+  gridTemplateRows: `repeat(${fit.rows}, ${fit.cellH}px)`,
+  gridAutoFlow: layout === 'vertical' ? 'column' : 'row',
+  gap: fit.gap,
+  width: fit.width,
+  height: fit.height,
+  flex: 'none',
+});
+
+/** One grid cell: the card inside is laid out at innerW×innerH and scaled by k. */
+export const FillCell: React.FC<{ fit: FillFit; children: React.ReactNode }> = ({ fit, children }) => (
+  <div style={{ position: 'relative', width: fit.cellW, height: fit.cellH }}>
+    <div style={{ position: 'absolute', left: 0, top: 0, width: fit.innerW, height: fit.innerH, transform: `scale(${fit.k})`, transformOrigin: 'top left' }}>
+      {children}
+    </div>
+  </div>
+);
 
 /** CSS grid styles that place cards in the order fitGrid assumes. */
 export const gridStyle = (fit: GridFit, cardW: number, cardH: number, gap: number, layout: 'vertical' | 'horizontal'): React.CSSProperties => ({

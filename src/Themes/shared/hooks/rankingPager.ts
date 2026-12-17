@@ -22,11 +22,15 @@ export function rankingPageCount(theme: string, view: RankingView, teamCount: nu
   if (view === 'OverAllData') {
     if (theme === 'Theme4') return per(16);
     if (theme === 'Theme5') return per(22);
+    // Two columns of 10 (Theme11/off-screen/OverAllData.tsx).
+    if (theme === 'Theme11') return per(20);
     return per(8);
   }
   switch (theme) {
     // 8 rows a page, the winner in the table too (Theme10/off-screen/MatchData.tsx).
     case 'Theme10': return per(8);
+    // Theme12 (PMGC): winner panel + 8 rows a page (Theme12/off-screen/MatchData.tsx).
+    case 'Theme12': return per(8);
     // Winner + ranks 2–4, then 9 rows a page.
     case 'Theme4': return n > 22 ? 3 : n > 13 ? 2 : 1;
     // Winner + ranks 2–7, then 9 rows a page.

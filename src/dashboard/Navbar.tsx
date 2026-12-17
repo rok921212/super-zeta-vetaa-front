@@ -7,6 +7,7 @@ import SocketManager from './socketManager';
 import PollingManager, { stopAllPolling } from './isPolling.tsx';
 import { useMatchLimit } from './useMatchLimit';
 import TeamEditBell from './TeamEditBell';
+import HelperNavButton from '../onboarding/HelperNavButton';
 
 // Shared top nav bar for every dashboard sub-page except page.tsx (which
 // keeps its own full nav + identity-gated logout — see that file). This
@@ -238,6 +239,7 @@ const Navbar: React.FC<NavbarProps> = memo(({
               {link.icon} {link.label}
             </button>
           ))}
+          <HelperNavButton className="nb-nav-link" />
         </div>
 
         <div className="nb-nav-right">
@@ -300,6 +302,11 @@ const Navbar: React.FC<NavbarProps> = memo(({
             {link.icon} {link.label}
           </button>
         ))}
+        <HelperNavButton
+          className="nb-nav-link"
+          style={{ justifyContent: 'flex-start', padding: '12px 8px', borderBottom: 'none' }}
+          onAfterClick={() => setOpen(false)}
+        />
       </div>
 
       {matchLimit.limitReached && (

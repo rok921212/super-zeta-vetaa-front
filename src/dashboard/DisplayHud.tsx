@@ -5,7 +5,7 @@ import api, { RELAY_ORIGIN, probeRelay } from '../login/api.tsx';
 import { socket } from './socket.tsx';
 import { getOrFetch, clearCacheByPrefix } from './cache';
 import Navbar from './Navbar';
-import { VIEW_GROUPS, CUSTOM_VIEWS } from './overlayViews.ts';
+import { VIEW_GROUPS, CUSTOM_VIEWS, BUILT_IN_ONLY_GROUPS } from './overlayViews.ts';
 import { themesApi, overlayUrl as layoutOverlayUrl, type CustomTheme } from '../graphics/api.ts';
 import { ImportThemeDialog } from '../graphics/editor/ImportThemeDialog.tsx';
 import { parseOverlaySync, type OverlaySyncTarget } from './overlaySync.ts';
@@ -25,7 +25,7 @@ interface Match       { _id: string; matchName?: string; matchNo?: number; _matc
 // matching on-screen/off-screen files — no renderer changes needed here.
 // Any view Theme2 doesn't implement yet will show the "not available"
 // placeholder instead of crashing, same as any other theme.
-const THEMES = ['Theme1', 'Theme2', 'Theme3', 'Theme4', 'Theme5', 'Theme6','Theme7','Theme8','Theme9','Theme10'];
+const THEMES = ['Theme1', 'Theme2', 'Theme3', 'Theme4', 'Theme5', 'Theme6','Theme7','Theme8','Theme9','Theme10','Theme11','Theme12'];
 
 // Overlay views (tiles) live in ./overlayViews.ts, shared with the Designer.
 
@@ -764,6 +764,9 @@ const DisplayHud: React.FC = () => {
   // How long the logo and the flag each stay (seconds, default 5); the box shows the draft.
   const [logoFlagSecs, setLogoFlagSecs] = useState(5);
   const [logoFlagSecsDraft, setLogoFlagSecsDraft] = useState('5');
+  // #1 STATS (LiveStats) + HIGHLIGHT mode (HighlightSchedule), same stored setting.
+  const [topStatsOn, setTopStatsOn] = useState(false);
+  const [highlightMode, setHighlightMode] = useState<'mvp' | 'stats'>('mvp');
   // The Info link's rotation as the server holds it (null = single view).
   const [infoRotation, setInfoRotation] = useState<InfoRotationActive | null>(null);
   const [logoFlagBusy, setLogoFlagBusy] = useState(false);
@@ -780,6 +783,10 @@ const DisplayHud: React.FC = () => {
     }
     if (typeof data?.key === 'string' && data.key) setSyncKey(data.key);
     if (typeof data?.logoFlag?.on === 'boolean') setLogoFlagOn(data.logoFlag.on);
+    if (data?.logoFlag) {
+      setTopStatsOn(data.logoFlag.topStats === true);
+      setHighlightMode(data.logoFlag.highlight === 'stats' ? 'stats' : 'mvp');
+    }
     const lfSecs = Math.round(Number(data?.logoFlag?.seconds));
     if (Number.isFinite(lfSecs) && lfSecs >= 1 && lfSecs <= 60) { setLogoFlagSecs(lfSecs); setLogoFlagSecsDraft(String(lfSecs)); }
     const rot = data?.overlayInfo?.rotation;
@@ -1196,6 +1203,37 @@ const DisplayHud: React.FC = () => {
     }
   }, [logoFlagOn]);
 
+  // #1 STATS (LiveStats) and HIGHLIGHT (HighlightSchedule) ride the same
+  // stored setting + push as SWITCH FLAGS (overlaySync.controller.js setLogoFlag).
+  const toggleTopStats = useCallback(async () => {
+    const next = !topStatsOn;
+    setLogoFlagBusy(true);
+    setTopStatsOn(next);
+    try {
+      await api.put('/overlay-sync/logo-flag', { topStats: next });
+    } catch {
+      setTopStatsOn(!next);
+      alert(`Failed to switch #1 STATS ${next ? 'on' : 'off'}. Please try again.`);
+    } finally {
+      setLogoFlagBusy(false);
+    }
+  }, [topStatsOn]);
+
+  const toggleHighlightMode = useCallback(async () => {
+    const prev = highlightMode;
+    const next = prev === 'mvp' ? 'stats' : 'mvp';
+    setLogoFlagBusy(true);
+    setHighlightMode(next);
+    try {
+      await api.put('/overlay-sync/logo-flag', { highlight: next });
+    } catch {
+      setHighlightMode(prev);
+      alert('Failed to switch the highlight mode. Please try again.');
+    } finally {
+      setLogoFlagBusy(false);
+    }
+  }, [highlightMode]);
+
   // SWITCH FLAGS seconds: saved on Enter / leaving the box; 1-60, default 5.
   const saveLogoFlagSecs = useCallback(async () => {
     const n = Math.round(Number(logoFlagSecsDraft));
@@ -1445,7 +1483,7 @@ const DisplayHud: React.FC = () => {
     () => customTheme
       // A custom theme shows exactly the views it has a PUBLISHED layout for,
       // each under the name its layout was saved with in the Designer.
-      ? [...VIEW_GROUPS.filter(g => g.id !== 'schedule'), { id: 'custom', label: 'Custom', hint: 'Designer-only overlays', requires: 'live' as const, views: CUSTOM_VIEWS }]
+      ? [...VIEW_GROUPS.filter(g => !BUILT_IN_ONLY_GROUPS.has(g.id)), { id: 'custom', label: 'Custom', hint: 'Designer-only overlays', requires: 'live' as const, views: CUSTOM_VIEWS }]
           .filter(() => permanentOn || !!liveMatchId)
           .map(g => ({
             ...g,
@@ -1870,7 +1908,7 @@ const DisplayHud: React.FC = () => {
                 <div className="hd-step-card">
                   <div className="hd-step-title">Pick a theme</div>
                   <div className="hd-step-sub">Applies to every overlay you open below. Defaults to Theme1.</div>
-                  <div className="hd-theme-row">
+                  <div className="hd-theme-row" data-onboarding="hud-theme">
                     {builtinThemes.map(th => (
                       <button
                         key={th}
@@ -1962,6 +2000,29 @@ const DisplayHud: React.FC = () => {
                           <span className="hd-switch-track"><span className="hd-switch-knob" /></span>
                           SWITCH FLAGS
                         </button>
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={topStatsOn}
+                          className={`hd-switch ${topStatsOn ? 'on' : ''}`}
+                          onClick={toggleTopStats}
+                          disabled={logoFlagBusy}
+                          title={topStatsOn
+                            ? 'Switch off: LiveStats goes back to the plain #1 team header'
+                            : "Switch on: LiveStats shows the #1 team's stats (team + every player) under its header"}
+                        >
+                          <span className="hd-switch-track"><span className="hd-switch-knob" /></span>
+                          #1 STATS
+                        </button>
+                        <button
+                          type="button"
+                          className="hd-switch on"
+                          onClick={toggleHighlightMode}
+                          disabled={logoFlagBusy}
+                          title="HighlightSchedule: what a played match card shows — the match MVP or the WWCD team's stats"
+                        >
+                          HIGHLIGHT: {highlightMode === 'mvp' ? 'MVP' : 'STATS'}
+                        </button>
                         <label
                           className="hd-switch"
                           style={{ gap: 6, cursor: 'default', opacity: logoFlagOn ? 1 : 0.5 }}
@@ -2007,6 +2068,23 @@ const DisplayHud: React.FC = () => {
                           onCopy={permanentOn ? copyTileLink : undefined}
                           copiedId={copiedTile}
                           pagers={rankingPagers}
+                          extra={group.id === 'manual' && (
+                            <div
+                              className="hd-tile"
+                              title={liveMatchId ? 'Pick the photo and logo for Link 1 / Link 2 (new tab)' : 'Pick a match first'}
+                              style={liveMatchId ? undefined : { opacity: 0.5, cursor: 'not-allowed' }}
+                              onClick={() => {
+                                if (!liveMatchId) return;
+                                window.open(`/manual-control/${tournamentId}/${roundId}/${liveMatchId}`, 'manual-control');
+                              }}
+                            >
+                              <span className="hd-tile-text">
+                                <span className="hd-tile-label">Open controller</span>
+                                <span className="hd-tile-sub">Manual photo + logo picker</span>
+                              </span>
+                              <FaExternalLinkAlt className="hd-tile-ic" />
+                            </div>
+                          )}
                         />
                       ))}
                       {(permanentOn || liveMatchId) && (

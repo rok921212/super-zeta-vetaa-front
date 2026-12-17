@@ -125,6 +125,7 @@ const LABELS: Record<string, string> = {
   secondrunnerup: '2nd Runner Up', eventmvp: 'Event MVP', commingupnext: 'Up Next', highlightpoints: 'Highlight Points',
   highlightschedule: 'Highlight Schedule', schedule: 'Schedule', slots: 'Slots', rostershowcase: 'Roster Showcase',
   playerswitch: 'Player Switch', mappreview: 'Map Preview', airdrop: 'Airdrop Info',
+  manualphoto: 'Manual Photo', manuallogo: 'Manual Logo',
 };
 
 /** Which view uses which schedule/event group (for the browser's grouping). */
@@ -135,6 +136,7 @@ const GROUP: Record<string, string> = {
   matchfragrs: 'Post match', playerh2h: 'Post match', teamh2h: 'Post match', champions: 'Awards', firstrunnerup: 'Awards',
   secondrunnerup: 'Awards', eventmvp: 'Awards', commingupnext: 'Pre-match', highlightpoints: 'Pre-match', slots: 'Pre-match',
   rostershowcase: 'Pre-match', playerswitch: 'Pre-match', mappreview: 'Pre-match', schedule: 'Schedule', highlightschedule: 'Schedule',
+  manualphoto: 'Manual', manuallogo: 'Manual',
 };
 
 export interface BuiltinGraphic {

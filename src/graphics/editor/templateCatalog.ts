@@ -9,7 +9,7 @@
 // `viewKey` is the theme slot an entry fills when a new theme is made from
 // the gallery; null = it has no slot (it can still be edited on its own).
 
-import { DESKTOP_VIEWS, VIEW_GROUPS, VIEW_OPTIONS, guessViewKey } from '../../dashboard/overlayViews.ts';
+import { BUILT_IN_ONLY_GROUPS, DESKTOP_VIEWS, VIEW_GROUPS, VIEW_OPTIONS, guessViewKey } from '../../dashboard/overlayViews.ts';
 import type { BuiltinGraphic } from '../../Themes/registry.ts';
 import type { Template } from '../templates/index.ts';
 import { VIEW_TEMPLATE_SLOTS } from '../templates/views.ts';
@@ -59,14 +59,14 @@ const DESKTOP = 'desktop';
 
 export function buildGallery(templates: Template[], builtins: BuiltinGraphic[]): GalleryCategory[] {
   const categories: GalleryCategory[] = [
-    ...VIEW_GROUPS.filter((g) => g.id !== 'schedule').map((g) => ({ id: g.id, label: g.label, hint: g.hint, items: [] as GalleryItem[] })),
+    ...VIEW_GROUPS.filter((g) => !BUILT_IN_ONLY_GROUPS.has(g.id)).map((g) => ({ id: g.id, label: g.label, hint: g.hint, items: [] as GalleryItem[] })),
     { id: DESKTOP, label: 'Desktop app', hint: 'Map, battle bar, observing player, zone timer, team slots: run inside the desktop app', items: [] },
     { id: OTHER, label: 'Other', hint: 'No theme slot: edit and publish on their own', items: [] },
   ];
   const categoryOf = (viewKey: string | null) => {
     if (viewKey && DESKTOP_VIEWS.some((v) => v.key === viewKey)) return categories.find((c) => c.id === DESKTOP)!;
     const group = viewKey ? VIEW_GROUPS.find((g) => g.views.some((v) => v.key === viewKey)) : null;
-    return categories.find((c) => c.id === (group && group.id !== 'schedule' ? group.id : OTHER))!;
+    return categories.find((c) => c.id === (group && !BUILT_IN_ONLY_GROUPS.has(group.id) ? group.id : OTHER))!;
   };
   for (const t of templates) {
     const viewKey = TEMPLATE_VIEW[t.id] ?? guessViewKey(t.name);

@@ -465,10 +465,10 @@ const Round: React.FC = () => {
               <p className="rd-subtitle">Manage rounds, schedule and API broadcast feeds</p>
             </div>
             <div className="rd-header-actions">
-              <button className="rd-btn-ghost" onClick={() => groupRef.current?.openForm()}>
+              <button className="rd-btn-ghost" data-onboarding="add-group" onClick={() => groupRef.current?.openForm()}>
                 <FaPlus size={11} /> {t('rounds.addGroup')}
               </button>
-              <button className="rd-btn-primary" onClick={openAddModal}>
+              <button className="rd-btn-primary" data-onboarding="add-round" onClick={openAddModal}>
                 <FaPlus size={11} /> {t('rounds.addRound')}
               </button>
             </div>
